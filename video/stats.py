@@ -561,19 +561,25 @@ def _kill_led_story(
     date_key: str,
 ) -> Story:
     top = (kill_board.get("players") or [])[:3]
-    hook = "TOP KILLS\nTHIS WEEK"
+    hook = "TOP KILLS\nTHIS WEEK" if (kill_board.get("window") or "7d") == "7d" else (
+        "TOP KILLS\nTHIS MONTH" if kill_board.get("window") == "30d" else "TOP KILLS\nOVERALL"
+    )
     hook_sub = "Tracked community servers, not official matchmaking"
+    window = kill_board.get("window") or "7d"
+    period = {"7d": "this week", "30d": "this month", "all": "overall"}.get(window, "this week")
     if len(top) >= 3:
         names = [_spoken_player(p["name"]) for p in top]
         kills = [speak_number(int(p["kills"])) for p in top]
-        kill_voice = wardogs_kills(date_key, names[0], kills[0], names[1], kills[1], names[2], kills[2])
+        kill_voice = wardogs_kills(
+            date_key, names[0], kills[0], names[1], kills[1], names[2], kills[2], period=period
+        )
         kill_lines = [f"#{p['rank']}  {p['name']}   {p['kills']} kills" for p in top]
     else:
         kill_voice = (
-            "Across every community server this week, the tracked kill board is quiet. "
-            "No ranked kills came back for the last seven days."
+            f"Across every community server {period}, the tracked kill board is quiet. "
+            "No ranked kills came back."
         )
-        kill_lines = ["No ranked community kills in the last 7 days"]
+        kill_lines = [f"No ranked community kills {period}"]
         top = []
 
     leader = level_top[0]
@@ -600,9 +606,15 @@ def _kill_led_story(
         Beat(
             kind="kills",
             kicker="TRACKED COMMUNITY SERVERS",
-            title="TOP KILLS THIS WEEK",
+            title={"7d": "TOP KILLS THIS WEEK", "30d": "TOP KILLS THIS MONTH", "all": "TOP KILLS OVERALL"}.get(
+                kill_board.get("window") or "7d", "TOP KILLS THIS WEEK"
+            ),
             lines=kill_lines,
-            payload={"players": top, "note": "Community servers only. Not official matchmaking."},
+            payload={
+                "players": top,
+                "window": window,
+                "note": "Community servers only. Not official matchmaking.",
+            },
             duration=8.0,
             voice=kill_voice,
         ),
@@ -631,17 +643,17 @@ def _kill_led_story(
     caption = "\n".join([
         f"WARDOGS weekly stats — {date_label}",
         "",
-        "Top kills across tracked community servers this week, not official matchmaking.",
+        f"Top kills across tracked community servers {period}, not official matchmaking.",
         *(
             [f"{p['rank']}. {p['name']} — {p['kills']} kills" for p in top]
             if top
-            else ["No ranked community kills came back for the last 7 days."]
+            else [f"No ranked community kills came back {period}."]
         ),
         f"Level leader: {leader['display_name']} at {leader['wardog_level']}.",
         f"Cash leader: {rich['display_name']} with {fmt_int(rich['cash'])} cash.",
         "",
         f"Tracked players only ({fmt_int(tracked)} synced on the tracker). Stats move when players sync.",
-        "Kill totals use each community server's 7-day top 100, so this is top kills across community servers.",
+        "Kill totals use each community server's top 100 for the chosen window, so this is top kills across community servers.",
         "Unofficial fan stats. Not affiliated with BULKHEAD, Team17, or WARDOGS Tracker.",
         "",
         " ".join(HASHTAGS),

@@ -42,7 +42,7 @@ jobs:
           path: |
             ~/.cache/huggingface
             video/.voices
-          key: kokoro-82m-am-michael-v1
+          key: kokoro-82m-am-fenrir-v1
 
       - name: Pull and validate this week's Deep Dives
         id: dive

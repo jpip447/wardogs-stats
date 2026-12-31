@@ -92,18 +92,27 @@ def speak_level(n: int) -> str:
     return speak_number(n)
 
 
-def wardogs_kills(date_key: str, first: str, first_kills: str, second: str, second_kills: str, third: str, third_kills: str) -> str:
+def wardogs_kills(
+    date_key: str,
+    first: str,
+    first_kills: str,
+    second: str,
+    second_kills: str,
+    third: str,
+    third_kills: str,
+    period: str = "this week",
+) -> str:
     return pick(date_key, [
         (
-            f"Across every community server this week, in first place we've got {first} with {first_kills} kills, "
+            f"Across every community server {period}, in first place we've got {first} with {first_kills} kills, "
             f"right behind them is {second} with {second_kills}, and rounding out the top three, {third} with {third_kills}."
         ),
         (
-            f"Looking across the tracked community servers this week, {first} leads with {first_kills} kills. "
+            f"Looking across the tracked community servers {period}, {first} leads with {first_kills} kills. "
             f"Right behind them, {second} has {second_kills}, and {third} rounds out the top three with {third_kills}."
         ),
         (
-            f"On the community kill board this week, {first} is out in front with {first_kills} kills. "
+            f"On the community kill board {period}, {first} is out in front with {first_kills} kills. "
             f"{second} is right behind with {second_kills}, and rounding out the top three is {third} with {third_kills}."
         ),
     ])

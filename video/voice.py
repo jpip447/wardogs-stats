@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-KOKORO_VOICE = "am_michael"
+KOKORO_VOICE = "am_fenrir"
 KOKORO_SPEED = 1.0
 PIPER_VOICE = "en_US-joe-medium"
 PIPER_LENGTH_SCALE = 1.04

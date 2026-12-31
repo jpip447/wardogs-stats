@@ -304,7 +304,9 @@ def scene_kills(story: Story, beat: Beat, t: float) -> Image.Image:
     players = beat.payload["players"]
     if not players:
         draw_text(draw, (W / 2, 780), "NO RANKED KILLS", display_font(64), WHITE, anchor="mt")
-        draw_text(draw, (W / 2, 870), "Last 7 days", body_font(32, 600), MUTED, anchor="mt")
+        window = beat.payload.get("window") or "7d"
+        label = {"7d": "Last 7 days", "30d": "Last 30 days", "all": "All recorded kills"}.get(window, "Last 7 days")
+        draw_text(draw, (W / 2, 870), label, body_font(32, 600), MUTED, anchor="mt")
         footer_credit(draw)
         return img
     max_v = max(int(p["kills"] or 0) for p in players) or 1
