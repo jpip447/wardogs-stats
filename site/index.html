@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WARDOGS Stats Weekly</title>
+  <meta name="description" content="Daily WARDOGS stats for tracked players: Steam player counts, leaderboards, role mix among the top 100, and biggest climbers. Unofficial fan project.">
+  <meta name="theme-color" content="#0c1014">
+  <meta property="og:title" content="WARDOGS Stats Weekly">
+  <meta property="og:description" content="Daily WARDOGS stats for tracked players: Steam counts, leaderboards, roles, and climbers.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="/og.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="WARDOGS Stats Weekly">
+  <meta name="twitter:description" content="Daily WARDOGS stats for tracked players: Steam counts, leaderboards, roles, and climbers.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="config.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to stats</a>
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>
+          <strong id="site-name">WARDOGS Stats Weekly</strong>
+          <em>Tracked player stats</em>
+        </span>
+      </a>
+      <p class="updated" id="updated">Loading latest snapshot…</p>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <section class="hero" id="top">
+      <p class="eyebrow">Unofficial daily snapshot</p>
+      <h1 id="hero-title">WARDOGS Stats Weekly</h1>
+      <p class="lede">Leaderboards cover players who synced on WARDOGS Tracker, about 2,500 tracked players. Steam and tracker counts are live population snapshots from the daily pull.</p>
+      <div class="stats" id="headline-stats">
+        <article class="stat"><span>Steam players</span><strong data-stat="steam">—</strong></article>
+        <article class="stat"><span>Tracker players</span><strong data-stat="tracker">—</strong></article>
+        <article class="stat"><span>Tracked leaderboard</span><strong data-stat="board">—</strong></article>
+        <article class="stat"><span>Last updated</span><strong data-stat="updated">—</strong></article>
+      </div>
+      <p class="status-line" id="status-line"></p>
+    </section>
+
+    <section class="panel" id="climbers">
+      <div class="panel-head">
+        <div>
+          <p class="eyebrow">Movement</p>
+          <h2>Biggest climbers</h2>
+        </div>
+        <div class="tabs" id="climber-tabs" role="tablist" aria-label="Climber metric">
+          <button type="button" class="tab is-on" data-climber="level">Level</button>
+          <button type="button" class="tab" data-climber="xp">XP</button>
+          <button type="button" class="tab" data-climber="rank">Rank</button>
+        </div>
+      </div>
+      <p class="note" id="climber-note">Checking snapshot history…</p>
+      <ol class="climber-list" id="climber-list"></ol>
+    </section>
+
+    <section class="panel" id="leaderboards">
+      <div class="panel-head">
+        <div>
+          <p class="eyebrow">Tracked players</p>
+          <h2>Leaderboards</h2>
+        </div>
+      </div>
+      <div class="tabs" id="board-tabs" role="tablist" aria-label="Leaderboard sort">
+        <button type="button" class="tab is-on" data-board="level">Level</button>
+        <button type="button" class="tab" data-board="xp">XP</button>
+        <button type="button" class="tab" data-board="cash">Cash</button>
+        <button type="button" class="tab" data-board="gold">Gold</button>
+        <button type="button" class="tab" data-board="unlocks">Unlocks</button>
+      </div>
+      <div class="toolbar">
+        <label class="search">
+          <span class="sr">Search tracked players</span>
+          <input id="search" type="search" placeholder="Search player name" autocomplete="off">
+        </label>
+        <p class="count" id="board-count"></p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th><button type="button" class="sort" data-sort="rank">Rank</button></th>
+              <th><button type="button" class="sort" data-sort="name">Player</button></th>
+              <th class="show-sm"><button type="button" class="sort" data-sort="value" id="mobile-value-sort">Value</button></th>
+              <th class="hide-sm"><button type="button" class="sort" data-sort="level">Level</button></th>
+              <th class="hide-sm"><button type="button" class="sort" data-sort="xp">XP</button></th>
+              <th class="hide-sm"><button type="button" class="sort" data-sort="cash">Cash</button></th>
+              <th class="hide-sm"><button type="button" class="sort" data-sort="gold">Gold</button></th>
+              <th class="hide-sm"><button type="button" class="sort" data-sort="unlocks">Unlocks</button></th>
+            </tr>
+          </thead>
+          <tbody id="board-body"></tbody>
+        </table>
+      </div>
+      <div class="pager">
+        <button type="button" id="prev-page">Previous</button>
+        <span id="page-label">Page 1</span>
+        <button type="button" id="next-page">Next</button>
+      </div>
+    </section>
+
+    <section class="split">
+      <article class="panel" id="roles">
+        <p class="eyebrow">Top 100 by level</p>
+        <h2>Role breakdown</h2>
+        <p class="note">Main role is each sampled player’s highest role level. Role data is pulled for the top 100 tracked players.</p>
+        <div id="role-mains" class="bars"></div>
+        <h3>Average role level</h3>
+        <div id="role-avgs" class="bars"></div>
+      </article>
+      <article class="panel" id="trends">
+        <p class="eyebrow">Population</p>
+        <h2>Player-count trend</h2>
+        <p class="note" id="trend-note">Daily Steam and tracker counts from stored snapshots.</p>
+        <div class="chart" id="history-chart"></div>
+        <h3>Last 24 hours on the tracker</h3>
+        <div class="chart" id="hourly-chart"></div>
+      </article>
+    </section>
+
+    <section class="panel cta" id="newsletter">
+      <p class="eyebrow">Newsletter</p>
+      <h2>Get the weekly drop</h2>
+      <p>A short WARDOGS stats recap for TikTok and the newsletter is coming soon. Signup is not open yet.</p>
+      <form id="newsletter-form" class="cta-form" action="#" method="get">
+        <label class="sr" for="newsletter-email">Email</label>
+        <input id="newsletter-email" type="email" placeholder="Email address" disabled>
+        <button type="button" id="newsletter-btn" disabled>Coming soon</button>
+      </form>
+      <p class="note" id="newsletter-note">This form is a placeholder. No emails are collected.</p>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap">
+      <p><a href="https://wardogstracker.gg" rel="noopener noreferrer">Data from WARDOGS Tracker</a></p>
+      <p>Unofficial fan project, not affiliated with Bulkhead or Team17.</p>
+    </div>
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>
