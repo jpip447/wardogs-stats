@@ -4,4 +4,5 @@ window.WARDOGS_STATS = {
   name: "WARDOGS Stats Weekly",
   newsletterUrl: "",
   dataUrl: "https://raw.githubusercontent.com/jpip447/wardogs-stats/main/site/data/site.json",
+  rolesUrl: "https://raw.githubusercontent.com/jpip447/wardogs-stats/main/site/data/roles.json",
 };

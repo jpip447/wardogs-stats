@@ -5,6 +5,7 @@ __pycache__/
 *.pyc
 *.pyo
 logs/
+data/roles/partial.jsonl
 video/out/
 video/.voices/
 games/drg/out/

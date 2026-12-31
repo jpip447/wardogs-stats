@@ -5,14 +5,25 @@
   const RANK_INDEX = { level: 7, xp: 8, cash: 9, gold: 10, unlocks: 11 };
   const VALUE_INDEX = { name: 0, level: 2, xp: 3, cash: 4, gold: 5, unlocks: 6 };
 
+  const ROLE_COLORS = {
+    assault: "#f0b429",
+    medic: "#6cb6ff",
+    recon: "#b6f25c",
+    support: "#ff9f6c",
+    driver: "#d7a6ff",
+    pilot: "#7ee0d6",
+  };
+
   const state = {
     data: null,
+    roles: null,
     board: "level",
     query: "",
     sortKey: "rank",
     sortDir: "asc",
     page: 1,
     climber: "level",
+    role: "assault",
   };
 
   const $ = (id) => document.getElementById(id);
@@ -62,12 +73,9 @@
     return res.json();
   }
 
-  async function loadData() {
-    const local = "./data/site.json";
-    const remote = cfg.dataUrl;
-    const order = isLocalHost() ? [local, remote] : [remote, local];
+  async function loadFirst(urls) {
     let lastError = null;
-    for (const url of order) {
+    for (const url of urls) {
       if (!url) continue;
       try {
         const data = await fetchJson(url);
@@ -78,6 +86,20 @@
       }
     }
     throw lastError || new Error("No stats data available");
+  }
+
+  async function loadData() {
+    const local = "./data/site.json";
+    const remote = cfg.dataUrl;
+    const order = isLocalHost() ? [local, remote] : [remote, local];
+    return loadFirst(order);
+  }
+
+  async function loadRoles() {
+    const local = "./data/roles.json";
+    const remote = cfg.rolesUrl;
+    const order = isLocalHost() ? [local, remote] : [remote, local];
+    return loadFirst(order);
   }
 
   function renderHeadlines(data) {
@@ -246,7 +268,10 @@
           .map((v, i) => (v == null ? null : `${i === 0 || s.points[i - 1] == null ? "M" : "L"}${x(i, n).toFixed(1)},${y(v).toFixed(1)}`))
           .filter(Boolean)
           .join(" ");
-        return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.4"></path>`;
+        const dots = s.points
+          .map((v, i) => (v == null || n > 1 ? "" : `<circle cx="${x(i, n).toFixed(1)}" cy="${y(v).toFixed(1)}" r="4.2" fill="${s.color}"></circle>`))
+          .join("");
+        return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.4"></path>${dots}`;
       })
       .join("");
     const first = labels[0] || "";
@@ -257,6 +282,108 @@
       <text x="${pad.l}" y="${h - 10}" fill="#93a1b0" font-size="11">${escapeHtml(first)}</text>
       <text x="${w - pad.r}" y="${h - 10}" fill="#93a1b0" font-size="11" text-anchor="end">${escapeHtml(last)}</text>
     </svg>`;
+  }
+
+  function renderWeeklyRoles() {
+    const data = state.roles;
+    if (!data) return;
+    const role = state.role;
+    const stats = (data.roles || {})[role] || {};
+    const season = (data.seasons || []).find((s) => s.id === data.currentSeasonId);
+    const bits = [
+      `${fmt(data.fetched || data.playerCount)} tracked players with role levels`,
+      data.date ? `snapshot ${data.date}` : null,
+      season ? `${season.name} started ${season.start}` : null,
+      (data.highestMedianRoles && data.highestMedianRoles.length)
+        ? `highest median: ${data.highestMedianRoles.join(" / ")}`
+        : (data.highestMedianRole ? `highest median: ${data.highestMedianRole}` : null),
+    ].filter(Boolean);
+    $("roles-weekly-note").textContent = bits.join(" · ");
+    $("role-stats").innerHTML = [
+      ["Median", stats.median],
+      ["P90", stats.p90],
+      ["Max", stats.max],
+      ["Players", stats.players],
+    ].map(([label, value]) => `<article class="stat"><span>${label}</span><strong>${fmt(value)}</strong></article>`).join("");
+
+    const top = ((data.topByRole || {})[role]) || [];
+    $("role-top").innerHTML = top.length
+      ? top.map((row) => `<li>
+          <span class="place">${row.rank}</span>
+          <span>
+            <strong>${escapeHtml(row.name)}</strong>
+            <span class="player-id">Overall ${fmt(row.overall)}</span>
+          </span>
+          <span class="gain">Lv ${fmt(row.level)}</span>
+        </li>`).join("")
+      : `<li class="empty">No role leaders in this snapshot.</li>`;
+
+    const hist = ((data.histograms || {})[role]) || [];
+    renderBars(
+      $("role-hist"),
+      hist.map((item) => ({ role: item.bucket, players: item.players })),
+      "players"
+    );
+
+    const trend = data.medianTrend || [];
+    $("role-trend-note").textContent = trend.length < 2
+      ? "Only one weekly snapshot is stored so far. The Sunday pull will fill in this trend."
+      : `${trend.length} weekly snapshots on file.`;
+    renderRoleTrend(trend, data.seasons || []);
+
+    const wow = data.weekOverWeek || {};
+    const flag = data.possibleNewSeason || {};
+    let wowText = wow.ready
+      ? `Week-over-week from ${wow.fromDate || "the previous snapshot"}.`
+      : (wow.reason || "Week-over-week changes appear after the next weekly snapshot.");
+    if (wow.ready && (wow.newTop10Overall || []).length) {
+      wowText += ` New overall top 10: ${wow.newTop10Overall.map((p) => p.name).join(", ")}.`;
+    }
+    $("role-wow-note").textContent = wowText;
+    const existing = document.getElementById("season-flag");
+    if (existing) existing.remove();
+    if (flag.flagged) {
+      $("roles-weekly").insertAdjacentHTML(
+        "beforeend",
+        `<p class="season-flag" id="season-flag">Possible new season: ${escapeHtml(flag.reason || "Steam news mentioned a season or update.")}</p>`
+      );
+    }
+  }
+
+  function renderRoleTrend(trend, seasons) {
+    const el = $("role-trend-chart");
+    const roles = Object.keys(ROLE_COLORS);
+    const series = roles.map((role) => ({
+      color: ROLE_COLORS[role],
+      points: trend.map((p) => p[role]),
+    }));
+    lineChart(el, series, trend.map((p) => (p.date || "").slice(5)));
+    if (!trend.length) return;
+    const dates = trend.map((p) => p.date).filter(Boolean);
+    const first = dates[0];
+    const last = dates[dates.length - 1];
+    const markers = (seasons || []).filter((s) => s.start && s.start >= first && s.start <= last);
+    const svg = el.querySelector("svg");
+    if (svg && markers.length && dates.length) {
+      const w = 640;
+      const padL = 58;
+      const padR = 12;
+      const innerW = w - padL - padR;
+      markers.forEach((season) => {
+        const idx = dates.findIndex((d) => d >= season.start);
+        const i = idx < 0 ? dates.length - 1 : idx;
+        const x = padL + (dates.length <= 1 ? innerW / 2 : (i / (dates.length - 1)) * innerW);
+        svg.insertAdjacentHTML(
+          "beforeend",
+          `<line x1="${x.toFixed(1)}" y1="16" x2="${x.toFixed(1)}" y2="160" stroke="#f0b429" stroke-dasharray="4 4" stroke-width="1.4"></line>
+           <text x="${(x + 4).toFixed(1)}" y="28" fill="#ffd36a" font-size="10">${escapeHtml(season.name || "Season")}</text>`
+        );
+      });
+    }
+    el.insertAdjacentHTML(
+      "beforeend",
+      `<div class="legend">${roles.map((role) => `<span><i style="background:${ROLE_COLORS[role]}"></i>${role}</span>`).join("")}</div>`
+    );
   }
 
   function renderTrends(data) {
@@ -312,6 +439,13 @@
       document.querySelectorAll("#board-tabs .tab").forEach((el) => el.classList.toggle("is-on", el === btn));
       renderBoard();
     });
+    $("role-tabs").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-role]");
+      if (!btn) return;
+      state.role = btn.dataset.role;
+      document.querySelectorAll("#role-tabs .tab").forEach((el) => el.classList.toggle("is-on", el === btn));
+      renderWeeklyRoles();
+    });
     $("climber-tabs").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-climber]");
       if (!btn) return;
@@ -361,6 +495,13 @@
     } catch (err) {
       $("updated").textContent = "Could not load stats";
       $("status-line").textContent = "The latest snapshot JSON is unavailable. Try again after the daily pull commits site data.";
+      console.error(err);
+    }
+    try {
+      state.roles = await loadRoles();
+      renderWeeklyRoles();
+    } catch (err) {
+      $("roles-weekly-note").textContent = "The weekly role snapshot is not available yet. It lands after the Sunday role pull.";
       console.error(err);
     }
   }

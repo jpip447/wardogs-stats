@@ -267,6 +267,20 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
 
 .split { display: grid; gap: 0; }
+.role-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 12px 0 4px;
+}
+.role-split { margin-top: 8px; }
+.season-flag {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--amber);
+  border-radius: 12px;
+  color: var(--amber-2);
+}
 .cta { background: linear-gradient(180deg, #1c2418, #141a21); }
 .cta-form { display: grid; gap: 8px; margin-top: 12px; }
 .cta-form button {
@@ -289,6 +303,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 @media (min-width: 760px) {
   .stats { grid-template-columns: repeat(4, 1fr); }
   .split { grid-template-columns: 1fr 1fr; gap: 16px; }
+  .role-stats { grid-template-columns: repeat(4, 1fr); }
   .cta-form { grid-template-columns: 1fr auto; }
   .hide-sm { display: table-cell; }
   .show-sm { display: none; }
