@@ -38,6 +38,7 @@ from render import (  # noqa: E402
     wrap_text,
 )
 from story import CREDIT, DISCLAIMER, Beat, Story, story_duration  # noqa: E402
+from textfit import clip_words  # noqa: E402
 
 BAR_COLORS = [GOLD, CYAN, (255, 122, 69), (132, 204, 22), (196, 132, 252)]
 
@@ -58,8 +59,9 @@ def scene_hook(story: Story, t: float) -> Image.Image:
     header(draw, story)
     y = 620
     for i, line in enumerate(story.hook.split("\n")):
-        size = 92 if len(line) < 18 else 72
-        draw_text(draw, (W / 2, y + i * 110), line, display_font(size), GOLD if i == 0 else WHITE, anchor="mt")
+        shown = clip_words(line, 18) if i == 0 else line
+        size = 92 if len(shown) < 18 else 72
+        draw_text(draw, (W / 2, y + i * 110), shown, display_font(size), GOLD if i == 0 else WHITE, anchor="mt")
     bar_w = int(420 * ease_out(min(1.0, t / 0.25)))
     draw.rectangle([W / 2 - bar_w / 2, 868, W / 2 + bar_w / 2, 876], fill=GOLD)
     draw_text(draw, (W / 2, 910), story.hook_sub, body_font(32, 600), CYAN, anchor="mt")
@@ -71,7 +73,7 @@ def _bar_row(draw, y, rank, name, value, max_value, progress, label, color) -> N
     left, right = SAFE_L, CONTENT_R
     draw.rounded_rectangle([left, y, right, y + 118], radius=18, fill=PANEL)
     draw_text(draw, (left + 22, y + 59), str(rank), display_font(48), color, anchor="lm")
-    draw_text(draw, (left + 78, y + 32), name, body_font(34, 700), WHITE, anchor="lt")
+    draw_text(draw, (left + 78, y + 32), clip_words(name, 16), body_font(34, 700), WHITE, anchor="lt")
     bar_left, bar_right = left + 78, right - 24
     draw.rounded_rectangle([bar_left, y + 78, bar_right, y + 98], radius=8, fill=(32, 38, 48))
     frac = 0 if max_value <= 0 else (value / max_value) * ease_out(progress)
@@ -86,7 +88,10 @@ def scene_top_hero(story: Story, beat: Beat, t: float) -> Image.Image:
     draw = ImageDraw.Draw(img)
     header(draw, story)
     draw_text(draw, (SAFE_L, SAFE_T + 110), beat.kicker, body_font(26, 700), CYAN, anchor="lt")
-    draw_text(draw, (SAFE_L, SAFE_T + 146), beat.title, display_font(64), WHITE, anchor="lt")
+    title_font = display_font(64)
+    title_lines = wrap_text(draw, beat.title, title_font, CONTENT_R - SAFE_L)[:2]
+    for i, line in enumerate(title_lines):
+        draw_text(draw, (SAFE_L, SAFE_T + 146 + i * 68), line, title_font, WHITE, anchor="lt")
     board = beat.payload.get("board") or []
     local = t / max(beat.duration, 0.1)
     max_v = max((h["win_rate"] or 0) for h in board) or 1
@@ -123,7 +128,7 @@ def scene_movers(story: Story, beat: Beat, t: float) -> Image.Image:
         top = SAFE_T + 280 + i * 280
         draw.rounded_rectangle([SAFE_L, top, CONTENT_R, top + 250], radius=22, fill=PANEL)
         draw_text(draw, (SAFE_L + 28, top + 28), label, body_font(24, 700), color, anchor="lt")
-        draw_text(draw, (SAFE_L + 28, top + 78), row["name"], display_font(56), WHITE, anchor="lt")
+        draw_text(draw, (SAFE_L + 28, top + 78), clip_words(row["name"], 16), display_font(56), WHITE, anchor="lt")
         delta = row["delta"] * 100 * progress
         draw_text(draw, (SAFE_L + 28, top + 160), f"{delta:+.1f} PP WIN RATE", display_font(40), color, anchor="lt")
     footer(draw)
@@ -136,7 +141,7 @@ def scene_pick(story: Story, beat: Beat, t: float) -> Image.Image:
     header(draw, story)
     hero = beat.payload["hero"]
     draw_text(draw, (SAFE_L, SAFE_T + 110), beat.kicker, body_font(26, 700), CYAN, anchor="lt")
-    draw_text(draw, (W / 2, 700), hero["name"].upper(), display_font(72), WHITE, anchor="mt")
+    draw_text(draw, (W / 2, 700), clip_words(hero["name"], 16).upper(), display_font(72), WHITE, anchor="mt")
     shown = (hero["pick_rate"] or 0) * 100 * ease_out(t / 0.7)
     draw_text(draw, (W / 2, 820), f"{shown:.1f}%", display_font(96), GOLD, anchor="mt")
     draw_text(draw, (W / 2, 940), "PICK RATE", body_font(32, 700), MUTED, anchor="mt")
@@ -151,8 +156,12 @@ def scene_item(story: Story, beat: Beat, t: float) -> Image.Image:
     item = beat.payload["item"]
     draw_text(draw, (SAFE_L, SAFE_T + 110), beat.kicker, body_font(26, 700), GOLD, anchor="lt")
     y = SAFE_T + 180
-    for line in wrap_text(draw, item["name"].upper(), display_font(64), CONTENT_R - SAFE_L):
-        draw_text(draw, (SAFE_L, y), line, display_font(64), WHITE, anchor="lt")
+    item_font = display_font(64)
+    item_lines = wrap_text(draw, item["name"].upper(), item_font, CONTENT_R - SAFE_L)
+    if len(item_lines) > 2:
+        item_lines = item_lines[:1] + [clip_words(" ".join(item_lines[1:]), 16)]
+    for line in item_lines[:2]:
+        draw_text(draw, (SAFE_L, y), line, item_font, WHITE, anchor="lt")
         y += 74
     shown = (item["win_rate"] or 0) * 100 * ease_out(t / 0.7)
     draw.rounded_rectangle([SAFE_L, 780, CONTENT_R, 1040], radius=22, fill=PANEL)
@@ -170,11 +179,21 @@ def scene_patch(story: Story, beat: Beat, t: float) -> Image.Image:
     header(draw, story)
     draw_text(draw, (SAFE_L, SAFE_T + 110), beat.kicker, body_font(26, 700), CYAN, anchor="lt")
     patch = beat.payload.get("patch") or {}
-    title = patch.get("title") or "No patch post"
     y = SAFE_T + 180
-    for line in wrap_text(draw, title, display_font(52), CONTENT_R - SAFE_L)[:4]:
-        draw_text(draw, (SAFE_L, y), line, display_font(52), WHITE, anchor="lt")
+    title_font = display_font(52)
+    title_lines = wrap_text(draw, beat.title, title_font, CONTENT_R - SAFE_L)[:2]
+    for line in title_lines:
+        draw_text(draw, (SAFE_L, y), line, title_font, WHITE, anchor="lt")
         y += 64
+    source_title = patch.get("title") or ""
+    if source_title:
+        source_font = body_font(28, 600)
+        source_lines = wrap_text(draw, source_title, source_font, CONTENT_R - SAFE_L)
+        if len(source_lines) > 2:
+            source_lines = source_lines[:1] + [clip_words(" ".join(source_lines[1:]), 28)]
+        for line in source_lines[:2]:
+            draw_text(draw, (SAFE_L, y), line, source_font, MUTED, anchor="lt")
+            y += 40
     note = beat.payload.get("line") or ""
     ny = 780
     for line in wrap_text(draw, note, body_font(30, 600), CONTENT_R - SAFE_L)[:5]:

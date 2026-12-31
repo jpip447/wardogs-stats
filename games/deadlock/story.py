@@ -6,6 +6,7 @@ from pathlib import Path
 
 from db import connect
 from patchtext import video_patch_line
+from textfit import clip_words, patch_headline
 from trends import latest_gameplay_patch, report
 
 CREDIT = "Data from deadlock-api.com"
@@ -80,7 +81,7 @@ def build_story(db_path: Path) -> Story:
     finally:
         conn.close()
 
-    hook = f"{top['name'].upper()}\nIS THE WINNER"
+    hook = f"{clip_words(top['name'], 18).upper()}\nIS THE WINNER"
     hook_sub = f"{pct(top['win_rate'])} win rate this week"
     hook_voice = f"{top['name']} leads this week's win rate."
 
@@ -88,7 +89,7 @@ def build_story(db_path: Path) -> Story:
         Beat(
             kind="top_hero",
             kicker="TOP WIN RATE",
-            title=top["name"].upper(),
+            title=clip_words(top["name"], 22).upper(),
             voice=f"{top['name']} wins {pct(top['win_rate'])} with a {pct(top['pick_rate'])} pick rate.",
             payload={"hero": top, "board": data["top_winrate"][:5]},
         )
@@ -110,7 +111,7 @@ def build_story(db_path: Path) -> Story:
             Beat(
                 kind="top_pick",
                 kicker="MOST PICKED",
-                title=pick["name"].upper(),
+                title=clip_words(pick["name"], 22).upper(),
                 voice=f"{pick['name']} is the most picked hero at {pct(pick['pick_rate'])}.",
                 payload={"hero": pick},
             )
@@ -121,7 +122,7 @@ def build_story(db_path: Path) -> Story:
             Beat(
                 kind="item",
                 kicker="MUST BUY",
-                title=item["name"].upper(),
+                title=clip_words(item["name"], 22).upper(),
                 voice=f"Must buy: {item['name']}, at {pct(item['win_rate'])} wins.",
                 payload={"item": item},
             )
@@ -144,7 +145,7 @@ def build_story(db_path: Path) -> Story:
         Beat(
             kind="patch",
             kicker="PATCH CALLOUT",
-            title=(patch.get("title") if patch else "NO PATCH POST")[:28].upper(),
+            title=patch_headline(patch.get("title") if patch else None),
             voice=short_patch,
             payload={"patch": patch, "line": short_patch},
         )
@@ -159,7 +160,7 @@ def build_story(db_path: Path) -> Story:
             Beat(
                 kind="top_pick",
                 kicker="MOST PICKED",
-                title=pick["name"].upper(),
+                title=clip_words(pick["name"], 22).upper(),
                 voice=f"{pick['name']} is showing up in {pct(pick['pick_rate'])} of matches.",
                 payload={"hero": pick},
             ),
