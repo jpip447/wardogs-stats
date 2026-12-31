@@ -5,3 +5,7 @@ __pycache__/
 *.pyc
 *.pyo
 logs/
+video/out/
+video/.voices/
+dist/
+

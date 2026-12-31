@@ -130,6 +130,45 @@ For the scheduled run to succeed, the repository needs:
 
 No API keys or other secrets are required.
 
+## Weekly stats video
+
+`video/make_video.py` renders a 9:16 (1080x1920) stats video from `data/wardogs.db`,
+plus a `caption.txt` with the post caption, hashtags, data credit, and on-screen script.
+Nothing is auto-posted. Download the files and post from your phone.
+
+The first videos work from a single snapshot: top 5 tracked levels, an XP twist,
+the richest tracked player, main roles in the top 100, and Steam players now.
+Once snapshots span at least 6 days, the same script adds week-over-week climbers
+and a player-count trend.
+
+```bash
+python3 -m pip install -r video/requirements.txt
+# ffmpeg must be on PATH
+python3 video/make_video.py --out video/out
+# Optional: skip the Piper voiceover and burned-in captions
+python3 video/make_video.py --out video/out --no-voice
+```
+
+`.github/workflows/weekly-video.yml` runs Mondays at 12:47 UTC (after the daily pull)
+and on manual dispatch. It uploads the MP4 and caption as a workflow artifact and
+publishes them on a GitHub Release tagged `weekly-video-YYYY-MM-DD`.
+
+Phone download:
+
+1. Open https://github.com/jpip447/wardogs-stats/releases on your phone.
+2. Open the newest `WARDOGS weekly video` release.
+3. Download the `.mp4` and `caption.txt`.
+4. Post the video, then paste the caption.
+
+The same files are also on the Actions run under Artifacts → `wardogs-weekly-video`.
+Release assets are easier to save on a phone.
+
+The cut is about 15–25 seconds, with hard scene changes, a Piper voiceover
+(`en_US-lessac-medium`), ducked background pulse, and burned-in phrase captions.
+Pass `--no-voice` to render without speech. The video uses original generated audio,
+no official game art, and keeps TikTok-safe margins. Credit on screen and in the
+caption: **Data from WARDOGS Tracker**.
+
 ## Samples
 
 `samples/` holds real responses captured on Dec 30, 2026, plus `samples/NOTES.md`
