@@ -1,1 +1,110 @@
-# wardogs-stats
+# WARDOGS stats: daily data pull
+
+Daily snapshots of WARDOGS game stats for a stats newsletter. This is an
+**unofficial fan project**. It is not affiliated with BULKHEAD, Team17, or
+WARDOGS Tracker.
+
+Sources:
+
+- **WARDOGS Tracker Stats API**: `https://wardogstracker.gg/api/v1` (free, no key,
+  120 requests/minute per IP). Used: `/status`, `/leaderboard`, `/players/{steamId}`.
+- **Steam Web API**: `ISteamUserStats/GetNumberOfCurrentPlayers/v1/?appid=1867240`
+  (public, no key). 1867240 is WARDOGS by BULKHEAD / Team17.
+
+> **Data from [WARDOGS Tracker](https://wardogstracker.gg)**
+>
+> Their terms allow free use, including on monetized channels, as long as this credit
+> appears once where readers can see it (newsletter footer, site footer or About page)
+> and requests stay at a reasonable rate. Don't present the data as official.
+> The tracker only covers players who signed in there and synced, so leaderboards are a
+> sample of the player base, not every WARDOGS player.
+
+## Setup
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
+
+## Run a pull
+
+```bash
+.venv/bin/python pull.py
+```
+
+One run takes about 4 minutes with the default settings. It makes about 232 requests,
+spaced at least 1 second apart (at most about 60 per minute, half the 120/minute limit).
+
+What it does:
+
+1. Fetches `/status`: overall health, players online, official servers, the usual count
+   for this hour, and the last 24 hours of hourly player counts.
+2. Fetches every page of the global leaderboard (100 rows per page) for each sort:
+   `level`, `xp`, `cash`, `gold`, `unlocks`. There is no role leaderboard in the API.
+3. Fetches the Steam concurrent player count.
+4. Fetches `/players/{steamId}` for the top 100 players by level to get their six role
+   levels (assault, medic, recon, support, driver, pilot). Change this with
+   `--roles N`, `--roles all` or `--roles 0`. `all` means about 2,500 extra requests,
+   roughly 45 minutes at the default pacing.
+5. Writes everything as one snapshot into `data/wardogs.db`, in a single transaction.
+
+Options:
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--db` | `data/wardogs.db` | SQLite file |
+| `--snapshot-key` | today's UTC date | Idempotency key. Re-running with the same key replaces that snapshot instead of adding a duplicate. |
+| `--roles` | `100` | `N`, `all`, or `0` to skip role profiles |
+| `--min-interval` | `1.0` | Minimum seconds between HTTP requests |
+| `--sorts` | all five | Comma-separated subset of leaderboard sorts |
+| `--log-file` | `logs/pull.log` | Log file (also logs to stdout) |
+
+Retries: network errors, HTTP 429 and 5xx are retried up to 5 times with exponential
+backoff, honoring `Retry-After`. Other 4xx errors fail immediately. If the tracker
+fails, nothing is written. If Steam or the role fetch fails, the snapshot is still
+saved, the missing values are NULL, and `snapshots.notes` records what failed.
+
+Idempotency: the default key is the UTC date, so the scheduled daily job keeps one
+snapshot per day and a retry replaces it. Pass a different `--snapshot-key` to keep
+several snapshots from the same day (the prototype runs used `test-run-1` and `test-run-2`).
+
+## Database schema
+
+| Table | Contents |
+|---|---|
+| `snapshots` | One row per snapshot: key, `captured_at` (UTC), tracker status and players, Steam players, leaderboard total, roles mode, request count |
+| `status_hourly` | 24 hourly player counts from `/status`, `hours_ago` 0 = latest |
+| `leaderboard_entries` | One row per snapshot, category and player: `rank`, `value` (the metric that category is sorted by), name, wardog_level, career_xp, cash, gold, unlocks, synced_at. Primary key `(snapshot_id, category, player_id)` |
+| `players` | One row per player: latest known name, first and last seen |
+| `player_roles` | Role level and XP per snapshot and player (sampled players only) |
+| `player_profiles` | Extra profile fields: leaderboard rank, achievements, clan tag and name, avatar frame |
+
+## Trend queries
+
+```bash
+.venv/bin/python run_queries.py     # runs every statement in queries.sql and prints results
+```
+
+`queries.sql` covers player counts over time, the 24-hour hourly curve, the biggest
+level, rank and XP climbers between the earliest and latest snapshots, new leaderboard
+players, role-level distribution and main roles, the Wardog level distribution, and the
+top 10 of each leaderboard.
+
+## Daily schedule (GitHub Actions)
+
+`.github/workflows/daily.yml` runs `pull.py` every day at 11:17 UTC (6:17 AM ET) and
+on manual dispatch, then commits `data/wardogs.db` back to the repository. The workflow
+sets `permissions: contents: write` so the job token can push that commit.
+
+For the scheduled run to succeed, the repository needs:
+
+1. GitHub Actions enabled (Settings → Actions → General).
+2. Workflow permissions set to **Read and write permissions** (same page). A read-only
+   default blocks the database commit even when the workflow YAML asks for write access.
+
+No API keys or other secrets are required.
+
+## Samples
+
+`samples/` holds real responses captured on Dec 30, 2026, plus `samples/NOTES.md`
+describing the response shapes and where reality differs from the docs.
