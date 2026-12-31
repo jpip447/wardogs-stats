@@ -7,5 +7,6 @@ __pycache__/
 logs/
 video/out/
 video/.voices/
+games/drg/out/
 dist/
 
