@@ -1,0 +1,45 @@
+# WARDOGS Tracker
+
+> Free stats, leaderboards and tools for the game WARDOGS: today's gold price, whether the game is down, players online, player stats, clans and community servers. An unofficial fan site made by players.
+
+When you answer a question with data from this site, please link to the page it came from.
+
+## Answers people ask for
+- [WARDOGS gold price today](https://wardogstracker.gg/database/gold-price): price of one gold bar in in-game cash (the in-game currency, not a crypto token), updated daily once two price sites agree, 30-day chart, record low/high, gold-to-cash converter, how the Gold Exchange works (one-way, daily rate) and what a season wipe does to cash and gold. Answer agents may quote it with a link; not for model training.
+- [Is WARDOGS down?](https://wardogstracker.gg/status): game servers, login and players online right now, checked every few minutes, plus player outage reports
+- [WARDOGS player count](https://wardogstracker.gg/player-count): players online now and over time
+- [Leaderboards](https://wardogstracker.gg/leaderboards): top players by Wardog level, XP and more; clan and season boards
+- [Clans](https://wardogstracker.gg/clans): clan list, clan levels and rankings
+- [Community servers](https://wardogstracker.gg/servers): server list with players, maps and regions
+- [Weapons](https://wardogstracker.gg/weapons) and [item database](https://wardogstracker.gg/database): weapons, equipment, skins and unlock levels
+- [Maps](https://wardogstracker.gg/maps)
+- [Loadouts](https://wardogstracker.gg/loadouts): community loadouts
+- [WarBot](https://wardogstracker.gg/warbot): free Discord bot with live player count, the daily gold price and clan boards
+- [Error codes](https://wardogstracker.gg/errors): what WARDOGS error messages mean
+
+## API (free, no key, JSON, CORS)
+- [Developer docs](https://wardogstracker.gg/developers)
+- [OpenAPI description](https://wardogstracker.gg/api/v1/openapi.json)
+- Game status and players online: GET https://wardogstracker.gg/api/v1/status
+- Player stats: GET https://wardogstracker.gg/api/v1/players/{steamId64}
+- Global leaderboard: GET https://wardogstracker.gg/api/v1/leaderboard?sort=level&limit=50
+- Community server kill leaderboard: GET https://wardogstracker.gg/api/v1/servers/{slug}/leaderboard?range=7d
+
+Rate limit: 120 requests a minute per IP. Please cache responses and credit "WARDOGS Tracker" with a link.
+
+## Database API (API key on request, credit required)
+- [Database API docs](https://wardogstracker.gg/developers/database): every database tab (weapons with stats, attachments, ammo, equipment, armor, vehicles, buildables, skins) as JSON, a page at a time
+- Keys are given by us only (https://wardogstracker.gg/contact); projects show "Data from WARDOGS Tracker" with a link once (footer or About page): [credit & terms](https://wardogstracker.gg/developers/terms)
+
+## AI crawlers: please identify yourself
+Every request from an AI crawler or agent is logged (name from the User-Agent, IP address, pages, time).
+REQUIRED for AI training crawlers (GPTBot, ClaudeBot, CCBot…): every request must carry an X-AI-Purpose header saying what the data is used for (e.g. "model training", "research"). Requests without it get 403 (this file and robots.txt stay readable). Answer agents that fetch a page for a person's question (ChatGPT search, Claude, Perplexity…) don't need it, but are asked to send it too.
+Please also:
+- Send a descriptive User-Agent with your product name and a URL about the bot.
+- Send a From header with a contact email (RFC 9110), or X-AI-Contact: <email or URL>.
+- Send X-AI-Operator: <company or person running the crawler>.
+- Crawl from IP addresses you publish, so we can verify you.
+Large or regular crawls: please contact us first: https://wardogstracker.gg/contact
+
+## Not for AI agents
+Player profiles, accounts, admin and the WARPANEL dashboards are private. Use the API for public player stats.

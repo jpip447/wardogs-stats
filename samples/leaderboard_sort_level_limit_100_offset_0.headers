@@ -1,0 +1,16 @@
+HTTP/2 200 
+access-control-allow-headers: Content-Type
+access-control-allow-methods: GET, OPTIONS
+access-control-allow-origin: *
+alt-svc: h3=":443"; ma=2592000
+cache-control: public, s-maxage=60, stale-while-revalidate=300
+content-security-policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'
+content-type: application/json
+date: Wed, 30 Dec 2026 21:54:09 GMT
+permissions-policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+referrer-policy: strict-origin-when-cross-origin
+strict-transport-security: max-age=63072000; includeSubDomains
+vary: RSC, Next-Router-State-Tree, Next-Router-Prefetch
+x-content-type-options: nosniff
+x-frame-options: DENY
+
