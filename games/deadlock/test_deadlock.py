@@ -13,7 +13,8 @@ sys.path.insert(0, str(ROOT))
 
 from db import SCHEMA  # noqa: E402
 from metrics import match_count_from_slots, pick_rate, win_rate  # noqa: E402
-from patchtext import plain_text, summarize_patch  # noqa: E402
+from patchtext import plain_text, summarize_patch, video_patch_line  # noqa: E402
+from textfit import clip_words, finish_sentence, patch_headline, wrap_words  # noqa: E402
 from trends import hero_movers, snapshot_hero_movers  # noqa: E402
 
 
@@ -40,6 +41,34 @@ class PatchTextTests(unittest.TestCase):
 
     def test_plain_text_strips_markup(self):
         self.assertEqual(plain_text("[b]Hello[/b] <i>world</i>"), "Hello world")
+
+    def test_caption_does_not_double_ellipsis_period(self):
+        line = video_patch_line({"title": "The Broker Arrives for the Holidays...", "contents": ""}, [])
+        self.assertNotIn("....", line)
+        self.assertTrue(line.endswith("Holidays..."))
+        self.assertEqual(finish_sentence("Holidays..."), "Holidays...")
+
+
+class TextFitTests(unittest.TestCase):
+    def test_clip_never_cuts_a_word(self):
+        clipped = clip_words("THE BROKER ARRIVES FOR THE HOLIDAYS", 28)
+        self.assertNotIn("THE H", clipped)
+        self.assertFalse(clipped.endswith("THE H"))
+        for word in clipped.replace("...", "").split():
+            self.assertIn(word, "THE BROKER ARRIVES FOR THE HOLIDAYS".split())
+        self.assertTrue(clipped.endswith("..."))
+
+    def test_wrap_uses_word_boundaries(self):
+        lines = wrap_words("The Broker Arrives for the Holidays", 18, 2)
+        self.assertLessEqual(len(lines), 2)
+        joined = " ".join(lines).replace("...", "")
+        for word in joined.split():
+            self.assertIn(word, "The Broker Arrives for the Holidays".split())
+
+    def test_patch_headline_is_original_and_short(self):
+        self.assertEqual(patch_headline("The Broker Arrives for the Holidays..."), "HOLIDAY SHOP EVENT LIVE")
+        self.assertEqual(patch_headline("Street Brawl Hotfix - 12-19-2026"), "STREET BRAWL HOTFIX")
+        self.assertNotIn("THE H", patch_headline("The Broker Arrives for the Holidays..."))
 
 
 class TrendTests(unittest.TestCase):

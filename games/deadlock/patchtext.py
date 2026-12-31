@@ -4,6 +4,8 @@ from __future__ import annotations
 import html
 import re
 
+from textfit import finish_sentence
+
 BBCODE = re.compile(r"\[/?[^\]]+\]")
 HTML_TAG = re.compile(r"<[^>]+>")
 WS = re.compile(r"\s+")
@@ -83,11 +85,11 @@ def video_patch_line(post: dict | None, hero_names: list[str]) -> str:
     body = plain_text(post.get("contents"))
     heroes = mentioned_names(body + " " + title, hero_names)
     if kind == "hotfix":
-        line = f"Latest Steam note is a hotfix: {title}."
+        line = finish_sentence(f"Latest Steam note is a hotfix: {title}")
     elif kind == "update":
-        line = f"Latest Steam note is an update: {title}."
+        line = finish_sentence(f"Latest Steam note is an update: {title}")
     else:
-        line = f"Latest Steam note: {title}."
+        line = finish_sentence(f"Latest Steam note: {title}")
     if heroes:
         line += f" Names in the notes include {heroes[0]}."
     return line
@@ -99,7 +101,7 @@ def short_video_patch_line(post: dict | None) -> str:
     title = post["title"].strip()
     kind = classify_title(title)
     if kind == "hotfix":
-        return f"Latest note is a hotfix: {title}."
+        return finish_sentence(f"Latest note is a hotfix: {title}")
     if kind == "update":
-        return f"Latest note is an update: {title}."
-    return f"Latest Steam note: {title}."
+        return finish_sentence(f"Latest note is an update: {title}")
+    return finish_sentence(f"Latest Steam note: {title}")
