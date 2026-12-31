@@ -119,6 +119,8 @@ and a player-count trend.
 python3 -m pip install -r video/requirements.txt
 # ffmpeg must be on PATH
 python3 video/make_video.py --out video/out
+# Optional: skip the Piper voiceover and burned-in captions
+python3 video/make_video.py --out video/out --no-voice
 ```
 
 `.github/workflows/weekly-video.yml` runs Mondays at 12:47 UTC (after the daily pull)
@@ -135,8 +137,11 @@ Phone download:
 The same files are also on the Actions run under Artifacts → `wardogs-weekly-video`.
 Release assets are easier to save on a phone.
 
-The video uses original generated audio, no official game art, and keeps TikTok-safe
-margins. Credit on screen and in the caption: **Data from WARDOGS Tracker**.
+The cut is about 15–25 seconds, with hard scene changes, a Piper voiceover
+(`en_US-lessac-medium`), ducked background pulse, and burned-in phrase captions.
+Pass `--no-voice` to render without speech. The video uses original generated audio,
+no official game art, and keeps TikTok-safe margins. Credit on screen and in the
+caption: **Data from WARDOGS Tracker**.
 
 ## Samples
 

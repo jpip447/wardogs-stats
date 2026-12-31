@@ -231,17 +231,14 @@ def scene_hook(story: Story, t: float) -> Image.Image:
     img = new_frame()
     draw = ImageDraw.Draw(img)
     header(draw, story)
-    appear = ease_out(t / 0.18)
+    # Hook copy is fully on screen from the first frame.
     y = 620
     for i, line in enumerate(story.hook.split("\n")):
         size = 92 if len(line) < 18 else 78
         font = display_font(size)
-        # slight rise-in
-        yy = y + i * 110 + int((1 - appear) * 24)
         color = GOLD if i == 0 else WHITE
-        draw_text(draw, (W / 2, yy), line, font, color, anchor="mt")
-    # punchy underline sits between the hook and the supporting line
-    bar_w = int(420 * ease_out(t / 0.35))
+        draw_text(draw, (W / 2, y + i * 110), line, font, color, anchor="mt")
+    bar_w = int(420 * ease_out(min(1.0, t / 0.25)))
     draw.rectangle([W / 2 - bar_w / 2, 868, W / 2 + bar_w / 2, 876], fill=GOLD)
     sub_font = body_font(32, 600)
     sub_lines = wrap_text(draw, story.hook_sub, sub_font, CONTENT_R - SAFE_L)
@@ -303,8 +300,8 @@ def scene_top_levels(story: Story, beat: Beat, t: float) -> Image.Image:
     max_v = max(levels) or 1
     local = t / beat.duration
     for i, p in enumerate(players):
-        delay = 0.08 * i
-        progress = clamp((local - delay) / 0.45)
+        delay = 0.04 * i
+        progress = clamp((local - delay) / 0.55)
         y = SAFE_T + 240 + i * 132
         shown_level = float(p["wardog_level"] or 0)
         _bar_row(
@@ -359,7 +356,7 @@ def scene_xp_twist(story: Story, beat: Beat, t: float) -> Image.Image:
     else:
         left_label = "LEVEL LEADER"
         right_label = "XP LEADER"
-    progress = ease_out(t / 1.1)
+    progress = ease_out(t / 0.7)
     cards = [
         (left_label, a, GOLD),
         (right_label, b, CYAN),
@@ -402,7 +399,7 @@ def scene_richest(story: Story, beat: Beat, t: float) -> Image.Image:
         anchor="mt",
         fallback=cjk_font(72),
     )
-    cash = int((rich.get("cash") or 0) * ease_out(t / 1.2))
+    cash = int((rich.get("cash") or 0) * ease_out(t / 0.7))
     draw_text(draw, (W / 2, SAFE_T + 390), fmt_compact(cash), display_font(120), WHITE, anchor="mt")
     draw_text(draw, (W / 2, SAFE_T + 530), "CASH", body_font(28, 700), MUTED, anchor="mt")
     draw.rounded_rectangle([SAFE_L, SAFE_T + 600, CONTENT_R, SAFE_T + 760], radius=20, fill=PANEL)
@@ -429,7 +426,7 @@ def scene_richest(story: Story, beat: Beat, t: float) -> Image.Image:
     local = t / beat.duration
     for i, p in enumerate(players[:3]):
         y = SAFE_T + 790 + i * 70
-        progress = clamp((local - 0.25 - i * 0.06) / 0.4)
+        progress = clamp((local - 0.08 - i * 0.04) / 0.45)
         draw_text(
             draw,
             (SAFE_L, y),
@@ -480,7 +477,7 @@ def scene_roles(story: Story, beat: Beat, t: float) -> Image.Image:
         draw_text(draw, (SAFE_L + 22, y + 28), label, display_font(36), color, anchor="lt")
         if tag:
             draw_text(draw, (SAFE_L + 22, y + 68), tag, body_font(20, 700), MUTED, anchor="lt")
-        progress = clamp((local - 0.06 * i) / 0.45)
+        progress = clamp((local - 0.03 * i) / 0.55)
         shown = int(r["players"] * ease_out(progress))
         draw_text(draw, (CONTENT_R - 22, y + 28), str(shown), display_font(40), WHITE, anchor="rt")
         bar_l, bar_r = SAFE_L + 220, CONTENT_R - 90
@@ -501,7 +498,7 @@ def scene_steam(story: Story, beat: Beat, t: float) -> Image.Image:
     header(draw, story)
     draw_text(draw, (SAFE_L, SAFE_T + 110), beat.kicker, body_font(26, 700), CYAN, anchor="lt")
     draw_text(draw, (SAFE_L, SAFE_T + 146), "STEAM PLAYERS NOW", display_font(56), WHITE, anchor="lt")
-    steam = int(beat.payload["steam"] * ease_out(t / 1.15))
+    steam = int(beat.payload["steam"] * ease_out(t / 0.7))
     draw_text(draw, (W / 2, SAFE_T + 320), fmt_int(steam), display_font(120), GOLD, anchor="mt")
     usual = beat.payload.get("usual")
     tracker = beat.payload.get("tracker")
@@ -522,7 +519,7 @@ def scene_steam(story: Story, beat: Beat, t: float) -> Image.Image:
         )
     hourly = beat.payload.get("hourly") or []
     if hourly:
-        _sparkline(draw, hourly, SAFE_L, SAFE_T + 600, CONTENT_R - SAFE_L, 220, t / beat.duration)
+        _sparkline(draw, hourly, SAFE_L, SAFE_T + 600, CONTENT_R - SAFE_L, 220, min(1.0, t / 0.8))
         draw_text(draw, (SAFE_L, SAFE_T + 840), "LAST 24 HOURS", body_font(22, 700), MUTED, anchor="lt")
     footer_credit(draw)
     return img
@@ -534,7 +531,7 @@ def scene_trend(story: Story, beat: Beat, t: float) -> Image.Image:
     header(draw, story)
     draw_text(draw, (SAFE_L, SAFE_T + 110), beat.kicker, body_font(26, 700), CYAN, anchor="lt")
     draw_text(draw, (SAFE_L, SAFE_T + 146), beat.title, display_font(56), WHITE, anchor="lt")
-    now = int(beat.payload["now"] * ease_out(t / 1.1))
+    now = int(beat.payload["now"] * ease_out(t / 0.7))
     draw_text(draw, (W / 2, SAFE_T + 320), fmt_int(now), display_font(110), GOLD, anchor="mt")
     delta = beat.payload["delta"]
     color = CYAN if delta >= 0 else RED
@@ -557,7 +554,7 @@ def scene_trend(story: Story, beat: Beat, t: float) -> Image.Image:
     )
     hourly = beat.payload.get("hourly") or []
     if hourly:
-        _sparkline(draw, hourly, SAFE_L, SAFE_T + 620, CONTENT_R - SAFE_L, 220, t / beat.duration)
+        _sparkline(draw, hourly, SAFE_L, SAFE_T + 620, CONTENT_R - SAFE_L, 220, min(1.0, t / 0.8))
     footer_credit(draw)
     return img
 
@@ -572,7 +569,7 @@ def scene_climbers(story: Story, beat: Beat, t: float) -> Image.Image:
     max_v = max(int(p["gained"]) for p in players) or 1
     local = t / beat.duration
     for i, p in enumerate(players):
-        progress = clamp((local - 0.08 * i) / 0.45)
+        progress = clamp((local - 0.04 * i) / 0.55)
         y = SAFE_T + 240 + i * 132
         _bar_row(
             draw,
@@ -594,7 +591,7 @@ def scene_rarity(story: Story, beat: Beat, t: float) -> Image.Image:
     draw = ImageDraw.Draw(img)
     header(draw, story)
     draw_text(draw, (SAFE_L, SAFE_T + 140), beat.kicker, body_font(26, 700), CYAN, anchor="lt")
-    n = int(beat.payload["n250"] * ease_out(t / 1.0))
+    n = int(beat.payload["n250"] * ease_out(t / 0.65))
     draw_text(draw, (W / 2, SAFE_T + 360), str(n), display_font(180), GOLD, anchor="mt")
     draw_text(draw, (W / 2, SAFE_T + 580), "TRACKED PLAYERS", display_font(48), WHITE, anchor="mt")
     draw_text(draw, (W / 2, SAFE_T + 650), "AT LEVEL 250+", display_font(48), WHITE, anchor="mt")
@@ -611,7 +608,7 @@ def scene_hourly(story: Story, beat: Beat, t: float) -> Image.Image:
     peak = beat.payload["peak"]
     draw_text(draw, (W / 2, SAFE_T + 320), fmt_int(peak["players"]), display_font(110), GOLD, anchor="mt")
     draw_text(draw, (W / 2, SAFE_T + 460), "PEAK IN THE LAST 24H", body_font(28, 700), MUTED, anchor="mt")
-    _sparkline(draw, beat.payload["hourly"], SAFE_L, SAFE_T + 540, CONTENT_R - SAFE_L, 260, t / beat.duration)
+    _sparkline(draw, beat.payload["hourly"], SAFE_L, SAFE_T + 540, CONTENT_R - SAFE_L, 260, min(1.0, t / 0.8))
     footer_credit(draw)
     return img
 
@@ -681,16 +678,56 @@ def render_beat(story: Story, beat: Beat, t: float) -> Image.Image:
 
 
 def timeline(story: Story) -> list[tuple[str, float, float, Beat | None]]:
-    items: list[tuple[str, float, float, Beat | None]] = [("hook", 0.0, 2.4, None)]
-    t = 2.4
+    items: list[tuple[str, float, float, Beat | None]] = [("hook", 0.0, story.hook_duration, None)]
+    t = story.hook_duration
     for beat in story.beats:
         items.append((beat.kind, t, t + beat.duration, beat))
         t += beat.duration
-    items.append(("end", t, t + 4.0, None))
+    items.append(("end", t, t + story.end_duration, None))
     return items
 
 
-def frame_at(story: Story, seconds: float) -> Image.Image:
+def apply_motion(img: Image.Image, local: float, duration: float) -> Image.Image:
+    """Punch in at the cut, then a slow drift so the frame never sits still."""
+    if local < 0.28:
+        scale = 1.05 - 0.05 * ease_out(local / 0.28)
+    else:
+        scale = 1.0 + 0.018 * ease_in_out((local - 0.28) / max(0.05, duration - 0.28))
+    if abs(scale - 1.0) < 0.001:
+        return img
+    nw, nh = int(W * scale), int(H * scale)
+    zoomed = img.resize((nw, nh), Image.Resampling.BICUBIC)
+    left = (nw - W) // 2
+    top = (nh - H) // 2
+    return zoomed.crop((left, top, left + W, top + H))
+
+
+def draw_caption(img: Image.Image, text: str) -> Image.Image:
+    if not text:
+        return img
+    draw = ImageDraw.Draw(img)
+    font = display_font(46)
+    lines = wrap_text(draw, text.upper(), font, CONTENT_R - SAFE_L - 36)
+    lines = lines[:2]
+    line_h = 54
+    block_h = line_h * len(lines) + 24
+    top = 1292
+    draw.rounded_rectangle(
+        [SAFE_L, top, CONTENT_R, top + block_h],
+        radius=18,
+        fill=(0, 0, 0),
+    )
+    y = top + 12
+    for line in lines:
+        # High-contrast stroke so captions stay readable over the scene.
+        for dx, dy in ((-3, 0), (3, 0), (0, -3), (0, 3), (-2, -2), (2, 2)):
+            draw_text(draw, (W / 2 + dx, y + dy), line, font, (0, 0, 0), anchor="mt")
+        draw_text(draw, (W / 2, y), line, font, WHITE, anchor="mt")
+        y += line_h
+    return img
+
+
+def frame_at(story: Story, seconds: float, caption: str = "") -> Image.Image:
     items = timeline(story)
     total = story_duration(story)
     seconds = clamp(seconds, 0, total - 1e-6)
@@ -707,23 +744,11 @@ def frame_at(story: Story, seconds: float) -> Image.Image:
         img = scene_end(story, local)
     else:
         img = render_beat(story, beat, local)
-    # short crossfade from previous scene
-    fade = 0.18
-    if local < fade and start > 0:
-        prev = None
-        for item in items:
-            if item[2] == start:
-                prev = item
-                break
-        if prev:
-            pkind, pstart, pend, pbeat = prev
-            plocal = pend - pstart
-            if pkind == "hook":
-                prev_img = scene_hook(story, plocal)
-            elif pkind == "end":
-                prev_img = scene_end(story, plocal)
-            else:
-                prev_img = render_beat(story, pbeat, plocal)
-            alpha = local / fade
-            img = Image.blend(prev_img, img, alpha)
+    # Hard cut: the outgoing scene is fully gone before the next one draws.
+    img = apply_motion(img, local, end - start)
+    if caption:
+        # Captions sit in the lower safe area; hide the small credit line so they don't collide.
+        draw = ImageDraw.Draw(img)
+        draw.rectangle([0, CONTENT_B - 70, W, H], fill=BG)
+        img = draw_caption(img, caption)
     return img

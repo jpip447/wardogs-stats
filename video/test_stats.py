@@ -25,8 +25,8 @@ class StatsTests(unittest.TestCase):
 
     def test_duration_window(self):
         d = story_duration(self.story)
-        self.assertGreaterEqual(d, 20)
-        self.assertLessEqual(d, 40)
+        self.assertGreaterEqual(d, 15)
+        self.assertLessEqual(d, 25)
 
     def test_single_snapshot_mode_for_short_history(self):
         # Prototype history is only about a day, so week-over-week beats stay off.

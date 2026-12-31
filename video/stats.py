@@ -109,7 +109,8 @@ class Beat:
     kicker: str
     lines: list[str]
     payload: dict[str, Any] = field(default_factory=dict)
-    duration: float = 5.2
+    duration: float = 3.0
+    voice: str = ""
 
 
 @dataclass
@@ -124,6 +125,10 @@ class Story:
     caption: str
     script: str
     date_label: str
+    hook_duration: float = 1.6
+    end_duration: float = 2.2
+    hook_voice: str = ""
+    end_voice: str = "Follow for weekly WARDOGS stats."
 
 
 def load_snapshots(conn: sqlite3.Connection) -> list[Snapshot]:
@@ -328,7 +333,8 @@ def build_story(db_path: Path) -> Story:
                         for p in level_top
                     ],
                     payload={"players": level_top, "metric": "wardog_level", "unit": "LV"},
-                    duration=6.0,
+                    duration=3.0,
+                    voice=_voice_levels(level_top),
                 )
             )
 
@@ -346,7 +352,8 @@ def build_story(db_path: Path) -> Story:
                             for p in climbed
                         ],
                         payload={"players": climbed, "days": history_days},
-                        duration=5.4,
+                        duration=3.1,
+                        voice=_voice_climbers(climbed),
                     )
                 )
 
@@ -358,7 +365,8 @@ def build_story(db_path: Path) -> Story:
                     title=twist["headline"],
                     lines=[twist["detail"]],
                     payload={"twist": twist, "level_top": level_top, "xp_top": xp_top},
-                    duration=5.4,
+                    duration=3.2,
+                    voice=_voice_twist(twist, level_top),
                 )
             )
 
@@ -380,7 +388,8 @@ def build_story(db_path: Path) -> Story:
                         "leader": rich,
                         "level_rank": rich_rank,
                     },
-                    duration=5.4,
+                    duration=3.2,
+                    voice=_voice_richest(rich, rich_rank),
                 )
             )
 
@@ -396,7 +405,8 @@ def build_story(db_path: Path) -> Story:
                         f"Least common: {ROLE_LABEL.get(least['role'], least['role'].upper())} ({least['players']})",
                     ],
                     payload={"roles": roles, "most": most, "least": least},
-                    duration=5.4,
+                    duration=3.0,
+                    voice=_voice_roles(most, least),
                 )
             )
 
@@ -422,7 +432,8 @@ def build_story(db_path: Path) -> Story:
                             "label": label,
                             "hourly": hourly,
                         },
-                        duration=5.0,
+                        duration=3.0,
+                        voice=_voice_trend(label, int(now), delta),
                     )
                 )
 
@@ -443,7 +454,8 @@ def build_story(db_path: Path) -> Story:
                         "tracked": tracked,
                         "hourly": hourly,
                     },
-                    duration=4.8,
+                    duration=3.0,
+                    voice=_voice_steam(int(latest.steam_players)),
                 )
             )
         elif hourly:
@@ -455,7 +467,8 @@ def build_story(db_path: Path) -> Story:
                     title="PLAYERS ONLINE",
                     lines=[f"Peak {fmt_int(peak['players'])} players"],
                     payload={"hourly": hourly, "peak": peak, "tracked": tracked},
-                    duration=4.8,
+                    duration=3.0,
+                    voice=f"Players online peaked at {fmt_int(peak['players'])} in the last day.",
                 )
             )
 
@@ -475,15 +488,15 @@ def build_story(db_path: Path) -> Story:
                     title=f"ONLY {counts['n250']} AT LEVEL 250+",
                     lines=[f"{counts['n200']} tracked players are level 200+"],
                     payload=counts,
-                    duration=4.8,
+                    duration=2.8,
+                    voice=f"Only {counts['n250']} tracked players are level 250 or higher.",
                 )
             )
 
         hook, hook_sub = _hook(latest, tracked, level_top, cash_top, twist, counts, previous, conn, sid)
         date_label = latest.captured_at.strftime("%b %-d, %Y").upper()
         caption = _caption(latest, tracked, beats, hook, date_label)
-        script = _script(hook, hook_sub, beats, date_label, tracked)
-        return Story(
+        story = Story(
             snapshot=latest,
             previous=previous,
             history_days=history_days,
@@ -492,9 +505,12 @@ def build_story(db_path: Path) -> Story:
             hook_sub=hook_sub,
             beats=beats,
             caption=caption,
-            script=script,
+            script="",
             date_label=date_label,
+            hook_voice=_voice_hook(hook, hook_sub),
         )
+        story.script = build_script(story)
+        return story
     finally:
         conn.close()
 
@@ -592,32 +608,112 @@ def _caption(latest: Snapshot, tracked: int, beats: list[Beat], hook: str, date_
     return "\n".join(bits).strip() + "\n"
 
 
-def _script(hook: str, hook_sub: str, beats: list[Beat], date_label: str, tracked: int) -> str:
+def speak_name(name: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9]+", " ", name or "").strip()
+    return cleaned or "a tracked player"
+
+
+def speak_count(n: int) -> str:
+    if n >= 10000:
+        thousands = n / 1000.0
+        if abs(thousands - round(thousands)) < 0.05:
+            return f"{int(round(thousands))} thousand"
+        return f"{thousands:.0f} thousand"
+    return str(int(n))
+
+
+def speak_cash(n: int) -> str:
+    if n >= 1_000_000:
+        millions = n / 1_000_000
+        text = f"{millions:.1f}".rstrip("0").rstrip(".")
+        return f"{text} million"
+    if n >= 1000:
+        return f"{n / 1000:.0f} thousand"
+    return str(int(n))
+
+
+def _voice_hook(hook: str, hook_sub: str) -> str:
+    flat = " ".join(hook.split())
+    flat = flat.replace("ISN'T", "isn't").replace("DOESN'T", "doesn't")
+    # "isn't" is easy to hear as "is in", so the spoken hook uses "is not".
+    if "RICHEST" in hook.upper() and "TOP 100" in hook.upper():
+        return "The richest player is not in the top one hundred."
+    if "RICHEST" in hook.upper() and "TOP 50" in hook.upper():
+        return "The richest player is not in the top fifty."
+    return flat[:90].replace("isn't", "is not").replace("doesn't", "does not")
+
+
+def _voice_levels(players: list[dict]) -> str:
+    p = players[0]
+    return f"Level leader is at level {p['wardog_level']}."
+
+
+def _voice_climbers(players: list[dict]) -> str:
+    p = players[0]
+    return f"{speak_name(p['display_name'])} climbed {p['gained']} levels this week."
+
+
+def _voice_twist(twist: dict, level_top: list[dict]) -> str:
+    b = twist["xp_leader"]
+    if twist["mode"] == "rank2_more_xp":
+        return f"{speak_name(b['display_name'])} is level two, but has more XP than level one."
+    if twist["mode"] == "xp_outlier":
+        return (
+            f"Experience rank {b['rank']} is only level {b['wardog_level']}."
+        )
+    return f"{speak_name(b['display_name'])} leads career XP, not the level board."
+
+
+def _voice_richest(rich: dict, rank: int | None) -> str:
+    cash = speak_cash(int(rich["cash"]))
+    if rank and rank > 50:
+        return f"{cash}. Rank {rank}."
+    return f"{cash} cash at level {rich['wardog_level']}."
+
+
+def _voice_roles(most: dict, least: dict) -> str:
+    return f"{most['role'].title()} is the top main role. {least['role'].title()} is last."
+
+
+def _voice_steam(n: int) -> str:
+    return f"About {speak_count(n)} players are on Steam right now."
+
+
+def _voice_trend(label: str, now: int, delta: int) -> str:
+    direction = "up" if delta >= 0 else "down"
+    return f"{label.title()} are {direction} {speak_count(abs(delta))} from last week, now {speak_count(now)}."
+
+
+def build_script(story: Story) -> str:
     lines = [
         "ON-SCREEN SCRIPT",
-        f"Date: {date_label}",
-        f"Tracked players: {fmt_int(tracked)}",
+        f"Date: {story.date_label}",
+        f"Tracked players: {fmt_int(story.tracked)}",
         "",
-        "0.0-2.4s  HOOK",
-        hook.replace("\n", " / "),
-        hook_sub,
+        f"0.0-{story.hook_duration:.1f}s  HOOK",
+        story.hook.replace("\n", " / "),
+        story.hook_sub,
+        f"VO: {story.hook_voice}",
         "",
     ]
-    t = 2.4
-    for i, beat in enumerate(beats, 1):
+    t = story.hook_duration
+    for i, beat in enumerate(story.beats, 1):
         lines.append(f"{t:.1f}-{t + beat.duration:.1f}s  BEAT {i}: {beat.title}")
         lines.append(beat.kicker)
         lines.extend(beat.lines)
+        if beat.voice:
+            lines.append(f"VO: {beat.voice}")
         lines.append("")
         t += beat.duration
     lines += [
-        f"{t:.1f}-{t + 4.0:.1f}s  END CARD",
+        f"{t:.1f}-{t + story.end_duration:.1f}s  END CARD",
         "Follow for weekly WARDOGS stats",
         CREDIT,
         "Tracked players only. Unofficial fan stats.",
+        f"VO: {story.end_voice}",
     ]
     return "\n".join(lines).strip() + "\n"
 
 
 def story_duration(story: Story) -> float:
-    return 2.4 + sum(b.duration for b in story.beats) + 4.0
+    return story.hook_duration + sum(b.duration for b in story.beats) + story.end_duration

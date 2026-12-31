@@ -33,6 +33,12 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r video/requirements.txt
 
+      - name: Cache Piper voice
+        uses: actions/cache@v4
+        with:
+          path: video/.voices
+          key: piper-en_US-lessac-medium-v1
+
       - name: Render weekly video
         run: python video/make_video.py --out dist --preview-frames dist/frames
 
