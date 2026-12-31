@@ -287,6 +287,46 @@ def _bar_row(
     draw_text(draw, (right - 24, y + 32), value_label.format(shown), display_font(36), color, anchor="rt")
 
 
+def scene_kills(story: Story, beat: Beat, t: float) -> Image.Image:
+    img = new_frame()
+    draw = ImageDraw.Draw(img)
+    header(draw, story)
+    draw_text(draw, (SAFE_L, SAFE_T + 110), beat.kicker, body_font(26, 700), CYAN, anchor="lt")
+    draw_text(draw, (SAFE_L, SAFE_T + 146), beat.title, display_font(58), WHITE, anchor="lt")
+    draw_text(
+        draw,
+        (SAFE_L, SAFE_T + 220),
+        "Community servers only. Not official matchmaking.",
+        body_font(24, 600),
+        MUTED,
+        anchor="lt",
+    )
+    players = beat.payload["players"]
+    if not players:
+        draw_text(draw, (W / 2, 780), "NO RANKED KILLS", display_font(64), WHITE, anchor="mt")
+        draw_text(draw, (W / 2, 870), "Last 7 days", body_font(32, 600), MUTED, anchor="mt")
+        footer_credit(draw)
+        return img
+    max_v = max(int(p["kills"] or 0) for p in players) or 1
+    local = t / max(beat.duration, 0.1)
+    for i, p in enumerate(players[:3]):
+        progress = clamp((local - 0.04 * i) / 0.55)
+        y = SAFE_T + 280 + i * 150
+        _bar_row(
+            draw,
+            y,
+            p["rank"],
+            p["name"],
+            float(p["kills"] or 0),
+            float(max_v),
+            progress,
+            "{:,.0f}",
+            BAR_COLORS[i % len(BAR_COLORS)],
+        )
+    footer_credit(draw)
+    return img
+
+
 def scene_top_levels(story: Story, beat: Beat, t: float) -> Image.Image:
     img = new_frame()
     draw = ImageDraw.Draw(img)
@@ -656,6 +696,8 @@ def scene_end(story: Story, t: float) -> Image.Image:
 
 def render_beat(story: Story, beat: Beat, t: float) -> Image.Image:
     kind = beat.kind
+    if kind == "kills":
+        return scene_kills(story, beat, t)
     if kind == "top_levels":
         return scene_top_levels(story, beat, t)
     if kind == "xp_twist":
@@ -706,12 +748,12 @@ def draw_caption(img: Image.Image, text: str) -> Image.Image:
     if not text:
         return img
     draw = ImageDraw.Draw(img)
-    font = display_font(46)
+    font = display_font(40)
     lines = wrap_text(draw, text.upper(), font, CONTENT_R - SAFE_L - 36)
-    lines = lines[:2]
-    line_h = 54
+    lines = lines[:3]
+    line_h = 48
     block_h = line_h * len(lines) + 24
-    top = 1292
+    top = 1450 - block_h - 8
     draw.rounded_rectangle(
         [SAFE_L, top, CONTENT_R, top + block_h],
         radius=18,

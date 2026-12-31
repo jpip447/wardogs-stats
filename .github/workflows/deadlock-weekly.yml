@@ -29,17 +29,23 @@ jobs:
       - name: Install fonts and Python deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-cjk
+          sudo apt-get install -y ffmpeg fonts-noto-cjk espeak-ng
           python -m pip install --upgrade pip
+          python -m pip install 'torch>=2.5,<2.9' --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -r requirements.txt -r video/requirements.txt
 
-      - name: Cache Piper voice
+      - name: Cache Kokoro and Piper models
         uses: actions/cache@v4
         with:
-          path: video/.voices
-          key: piper-en_US-lessac-medium-v1
+          path: |
+            ~/.cache/huggingface
+            video/.voices
+          key: kokoro-82m-am-michael-v1
 
       - name: Render weekly video and summary
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
           python games/deadlock/make_video.py --out dist --preview-frames dist/frames
           python games/deadlock/summary.py --out dist/deadlock-weekly-summary.md

@@ -25,9 +25,9 @@ from render import FPS, H, W, frame_at, timeline  # noqa: E402
 from stats import build_script, build_story, story_duration  # noqa: E402
 from voice import resolve_engine, synthesize_lines, voice_available  # noqa: E402
 
-HOOK_MIN, HOOK_MAX = 1.5, 2.6
-BEAT_MIN, BEAT_MAX = 2.5, 3.6
-END_MIN, END_MAX = 1.8, 2.6
+HOOK_MIN, HOOK_MAX = 1.5, 4.0
+BEAT_MIN, BEAT_MAX = 3.0, 8.5
+END_MIN, END_MAX = 2.0, 4.0
 GAP = 0.12
 
 
@@ -192,8 +192,8 @@ def main(argv: list[str] | None = None) -> int:
                 cues = []
 
     duration = story_duration(story)
-    if duration < 15 or duration > 25:
-        print(f"warning: duration {duration:.1f}s is outside the 15-25s target", file=sys.stderr)
+    if duration < 20 or duration > 35:
+        print(f"warning: duration {duration:.1f}s is outside the 20-35s target", file=sys.stderr)
 
     print(f"snapshot {story.snapshot.snapshot_key}  {story.snapshot.captured_at.isoformat()}")
     print(f"history: {'%.1f days' % story.history_days if story.previous else 'single snapshot'}")

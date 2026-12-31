@@ -171,40 +171,70 @@ def _stage_bits(stage: Stage) -> str:
 
 def _speak_objective(text: str) -> str:
     raw = (text or "").strip()
-    replacements = {
-        "Mule x2": "salvage",
-        "Mule x3": "salvage",
-        "Escort Duty": "escort",
-        "Black Box": "black box",
-        "On-site Refining": "refining",
-        "Industrial Sabotage": "sabotage",
-    }
-    if raw in replacements:
-        return replacements[raw]
     lower = raw.lower()
+    if lower.startswith("mule"):
+        return "a salvage run"
+    if lower.startswith("escort"):
+        return "an escort"
+    if lower.startswith("black box"):
+        return "a black box recovery"
+    if lower.startswith("on-site") or lower.startswith("refin"):
+        return "on-site refining"
+    if lower.startswith("industrial") or lower.startswith("sabotage"):
+        return "industrial sabotage"
     if lower.startswith("morkite"):
-        return "mining"
+        return "a morkite mining run"
     if lower.startswith("egg"):
-        return "egg hunt"
-    if lower.startswith("crystal scan"):
-        return "crystal scan"
+        return "an egg hunt"
+    if lower.startswith("crystal"):
+        return "a crystal scan"
     if lower.startswith("aquarq"):
-        return "point extraction"
+        return "a point extraction"
     if lower.startswith("resinite"):
-        return "resinite"
+        return "a resinite hunt"
     return raw
 
 
+def _stage_phrase(stage: Stage) -> str:
+    piece = _speak_objective(stage.primary)
+    if stage.warning:
+        piece += f" with {stage.warning}"
+    return piece
+
+
+def _short_stages(dive: Dive, lead: bool = True) -> str:
+    stages = [_speak_objective(stage.primary) for stage in dive.stages]
+    if len(stages) >= 3:
+        body = f"{stages[0].capitalize()}, then {stages[1]}, then {stages[2]}."
+    elif stages:
+        body = "Then ".join(stages) + "."
+    else:
+        body = "The stage list is still pending."
+    if lead:
+        return body
+    warnings = [stage.warning for stage in dive.stages if stage.warning]
+    if warnings:
+        body += f" Watch for {warnings[0]} along the way."
+    return body
+
+
 def _voice_dive(dive: Dive) -> str:
-    kind = "Elite" if "Elite" in dive.dive_type else "Deep Dive"
-    stage_bits = []
-    for stage in dive.stages:
-        piece = _speak_objective(stage.primary)
-        if stage.warning:
-            piece += f", {stage.warning}"
-        stage_bits.append(piece)
-    joined = ". Then ".join(stage_bits)
-    return f"{kind}, {dive.name}. {joined}."
+    import sys
+    from pathlib import Path as _Path
+
+    video = _Path(__file__).resolve().parents[2] / "video"
+    if str(video) not in sys.path:
+        sys.path.insert(0, str(video))
+    from hostscript import drg_stages
+
+    label = "Elite Deep Dive" if "Elite" in dive.dive_type else "Deep Dive"
+    return drg_stages(
+        dive.name,
+        label,
+        dive.name,
+        dive.biome,
+        [_stage_phrase(stage) for stage in dive.stages],
+    )
 
 
 def _caption(story_date: str, normal: Dive, elite: Dive, suggestions: list[Suggestion]) -> str:
@@ -276,33 +306,52 @@ def build_story(db_path: Path, suggestions_path: Path | None = None) -> Story:
     date_label = (dive["start_time"] or "")[:10]
     hook = "THIS WEEK'S\nDEEP DIVES"
     hook_sub = f"{normal.name}  ·  {elite.name}"
-    hook_voice = f"This week: {normal.name} and {elite.name}."
+    import sys
+    from pathlib import Path as _Path
+
+    video = _Path(__file__).resolve().parents[2] / "video"
+    if str(video) not in sys.path:
+        sys.path.insert(0, str(video))
+    from hostscript import drg_hook, drg_signoff, drg_tips
+
+    hook_voice = (
+        f"Alright miners, {normal.name} is the Deep Dive in the {normal.biome}. "
+        + _short_stages(normal)
+    )
     beats = [
         Beat(
             kind="normal",
             kicker="DEEP DIVE",
             title=normal.name.upper(),
-            voice=_voice_dive(normal),
-            duration=6.2,
+            voice=(
+                "Watch for "
+                + next((s.warning for s in normal.stages if s.warning), "the warnings")
+                + " along the way."
+            ),
+            duration=3.2,
             payload={"dive": normal},
         ),
         Beat(
             kind="elite",
             kicker="ELITE DEEP DIVE",
             title=elite.name.upper(),
-            voice=_voice_dive(elite),
-            duration=6.4,
+            voice=f"Elite Deep Dive: {elite.name} in the {elite.biome}. " + _short_stages(elite),
+            duration=4.0,
             payload={"dive": elite},
         ),
         Beat(
             kind="tips",
             kicker="SUGGESTIONS ONLY",
             title="LOADOUT NOTES",
-            voice="Suggestions only. " + " ".join(
-                f"{s.klass} for {s.because}." if s.because and s.because != "general" else f"{s.klass}."
-                for s in suggestions[:2]
+            voice=(
+                "Not official loadouts. "
+                + " ".join(
+                    f"{s.klass}, watch {s.because}."
+                    for s in suggestions[:1]
+                    if s.because and s.because != "general"
+                )
             ),
-            duration=5.0,
+            duration=3.4,
             payload={"suggestions": suggestions, "disclaimer": table.get("disclaimer")},
         ),
     ]
@@ -318,7 +367,7 @@ def build_story(db_path: Path, suggestions_path: Path | None = None) -> Story:
         hook_voice=hook_voice,
         hook_duration=2.2,
         beats=beats,
-        end_voice="Briefing complete.",
+        end_voice=drg_signoff(date_label),
         end_duration=2.2,
         caption=_caption(date_label, normal, elite, suggestions),
     )

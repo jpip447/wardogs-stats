@@ -4,6 +4,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import sys
+from pathlib import Path as _Path
+
+_VIDEO = _Path(__file__).resolve().parents[2] / "video"
+if str(_VIDEO) not in sys.path:
+    sys.path.insert(0, str(_VIDEO))
+
 from db import connect
 from patchtext import video_patch_line
 from textfit import clip_words, patch_headline
@@ -83,14 +90,19 @@ def build_story(db_path: Path) -> Story:
 
     hook = f"{clip_words(top['name'], 18).upper()}\nIS THE WINNER"
     hook_sub = f"{pct(top['win_rate'])} win rate this week"
-    hook_voice = f"{top['name']} leads this week's win rate."
+    from hostscript import deadlock_hook, speak_percent
+
+    date_key = snap["snapshot_key"]
+    hook_voice = deadlock_hook(date_key, top["name"], speak_percent(float(top["win_rate"])))
 
     beats: list[Beat] = [
         Beat(
             kind="top_hero",
             kicker="TOP WIN RATE",
             title=clip_words(top["name"], 22).upper(),
-            voice=f"{top['name']} wins {pct(top['win_rate'])} with a {pct(top['pick_rate'])} pick rate.",
+            voice=(
+                f"They're also showing up in {speak_percent(float(top['pick_rate']))} of matches."
+            ),
             payload={"hero": top, "board": data["top_winrate"][:5]},
         )
     ]
@@ -101,7 +113,7 @@ def build_story(db_path: Path) -> Story:
                 kind="movers",
                 kicker="WEEK OVER WEEK",
                 title="RISER AND FALLER",
-                voice=f"{riser['name']} rose. {faller['name']} slipped.",
+                voice=__import__("hostscript").deadlock_movers(date_key, riser["name"], faller["name"]),
                 payload={"riser": riser, "faller": faller},
             )
         )
@@ -112,7 +124,7 @@ def build_story(db_path: Path) -> Story:
                 kind="top_pick",
                 kicker="MOST PICKED",
                 title=clip_words(pick["name"], 22).upper(),
-                voice=f"{pick['name']} is the most picked hero at {pct(pick['pick_rate'])}.",
+                voice=f"Meanwhile, {pick['name']} is the most picked hero, at {speak_percent(float(pick['pick_rate']))}.",
                 payload={"hero": pick},
             )
         )
@@ -123,7 +135,9 @@ def build_story(db_path: Path) -> Story:
                 kind="item",
                 kicker="MUST BUY",
                 title=clip_words(item["name"], 22).upper(),
-                voice=f"Must buy: {item['name']}, at {pct(item['win_rate'])} wins.",
+                voice=__import__("hostscript").deadlock_item(
+                date_key, item["name"], speak_percent(float(item["win_rate"]))
+            ),
                 payload={"item": item},
             )
         )
@@ -167,7 +181,7 @@ def build_story(db_path: Path) -> Story:
         )
         break
 
-    end_voice = "That's the weekly Deadlock meta."
+    end_voice = __import__("hostscript").deadlock_signoff(date_key)
     date_label = snap["snapshot_key"]
     matches = snap.get("matches_7d")
     matches_label = f"{matches:,} MATCHES / 7 DAYS" if matches else "7 DAY WINDOW"

@@ -28,9 +28,9 @@ from scenes import frame_at, timeline  # noqa: E402
 from story import build_script, build_story, story_duration  # noqa: E402
 from voice import synthesize_lines, voice_available  # noqa: E402
 
-HOOK_MIN, HOOK_MAX = 1.5, 2.6
-BEAT_MIN, BEAT_MAX = 2.5, 3.8
-END_MIN, END_MAX = 1.8, 2.8
+HOOK_MIN, HOOK_MAX = 2.0, 6.0
+BEAT_MIN, BEAT_MAX = 3.0, 8.0
+END_MIN, END_MAX = 2.0, 4.0
 GAP = 0.12
 
 
@@ -151,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
     if use_voice:
         lines = [story.hook_voice] + [b.voice for b in story.beats] + [story.end_voice]
         try:
-            print("synthesizing voiceover with Piper (shared video.voice helper)")
+            print("synthesizing voiceover with the shared Kokoro helper")
             spoken = synthesize_lines(lines, tmp_path / "vo")
             cues = apply_voice_timing(story, spoken)
         except Exception as e:
@@ -161,8 +161,8 @@ def main(argv: list[str] | None = None) -> int:
             cues = []
 
     duration = story_duration(story)
-    if duration < 15 or duration > 25:
-        print(f"warning: duration {duration:.1f}s is outside the 15-25s target", file=sys.stderr)
+    if duration < 20 or duration > 35:
+        print(f"warning: duration {duration:.1f}s is outside the 20-35s target", file=sys.stderr)
 
     print(f"snapshot {story.snapshot_key}")
     print(f"hook: {story.hook.replace(chr(10), ' / ')}")

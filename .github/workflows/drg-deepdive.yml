@@ -30,16 +30,19 @@ jobs:
       - name: Install fonts, ffmpeg, and Python deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-cjk
+          sudo apt-get install -y ffmpeg fonts-noto-cjk espeak-ng
           python -m pip install --upgrade pip
+          python -m pip install 'torch>=2.5,<2.9' --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -r games/drg/requirements.txt
           python -m pip install -r video/requirements.txt
 
-      - name: Cache Piper voice
+      - name: Cache Kokoro and Piper models
         uses: actions/cache@v4
         with:
-          path: video/.voices
-          key: piper-shared-voice-v1
+          path: |
+            ~/.cache/huggingface
+            video/.voices
+          key: kokoro-82m-am-michael-v1
 
       - name: Pull and validate this week's Deep Dives
         id: dive

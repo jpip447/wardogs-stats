@@ -5,12 +5,24 @@ framed as tracked players, not the whole player base.
 """
 from __future__ import annotations
 
+import os
 import re
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+
+from hostscript import (
+    speak_cash as speak_cash_words,
+    speak_level,
+    speak_number,
+    wardogs_cash_xp,
+    wardogs_kills,
+    wardogs_level,
+    wardogs_signoff,
+)
+from kills import fetch_combined_kills
 
 ROLES = ["assault", "medic", "recon", "support", "driver", "pilot"]
 ROLE_LABEL = {r: r.upper() for r in ROLES}
@@ -128,7 +140,7 @@ class Story:
     hook_duration: float = 1.6
     end_duration: float = 2.2
     hook_voice: str = ""
-    end_voice: str = "Follow for weekly stats."
+    end_voice: str = "That's the week in WARDOGS. Follow for the next one."
 
 
 def load_snapshots(conn: sqlite3.Connection) -> list[Snapshot]:
@@ -318,6 +330,23 @@ def build_story(db_path: Path) -> Story:
         hourly = hourly_curve(conn, sid)
         counts = level_counts(conn, sid)
         twist = _xp_twist(level_top, xp_top)
+        date_label = latest.captured_at.strftime("%b %-d, %Y").upper()
+        date_key = latest.snapshot_key or date_label
+
+        kill_board = None
+        if not os.environ.get("WARDOGS_SKIP_KILL_FETCH"):
+            try:
+                kill_board = fetch_combined_kills()
+            except Exception as exc:
+                print(f"warning: community kill board unavailable ({exc})")
+                kill_board = None
+
+        if kill_board is not None and level_top and cash_top:
+            story = _kill_led_story(
+                latest, previous, history_days, tracked, level_top, xp_top, cash_top,
+                kill_board, date_label, date_key,
+            )
+            return story
 
         beats: list[Beat] = []
 
@@ -494,7 +523,6 @@ def build_story(db_path: Path) -> Story:
             )
 
         hook, hook_sub = _hook(latest, tracked, level_top, cash_top, twist, counts, previous, conn, sid)
-        date_label = latest.captured_at.strftime("%b %-d, %Y").upper()
         caption = _caption(latest, tracked, beats, hook, date_label)
         story = Story(
             snapshot=latest,
@@ -513,6 +541,131 @@ def build_story(db_path: Path) -> Story:
         return story
     finally:
         conn.close()
+
+
+def _spoken_player(name: str | None) -> str:
+    spoken = speak_name(name)
+    return spoken or "a tracked player"
+
+
+def _kill_led_story(
+    latest: Snapshot,
+    previous: Snapshot | None,
+    history_days: float,
+    tracked: int,
+    level_top: list[dict],
+    xp_top: list[dict],
+    cash_top: list[dict],
+    kill_board: dict,
+    date_label: str,
+    date_key: str,
+) -> Story:
+    top = (kill_board.get("players") or [])[:3]
+    hook = "TOP KILLS\nTHIS WEEK"
+    hook_sub = "Tracked community servers, not official matchmaking"
+    if len(top) >= 3:
+        names = [_spoken_player(p["name"]) for p in top]
+        kills = [speak_number(int(p["kills"])) for p in top]
+        kill_voice = wardogs_kills(date_key, names[0], kills[0], names[1], kills[1], names[2], kills[2])
+        kill_lines = [f"#{p['rank']}  {p['name']}   {p['kills']} kills" for p in top]
+    else:
+        kill_voice = (
+            "Across every community server this week, the tracked kill board is quiet. "
+            "No ranked kills came back for the last seven days."
+        )
+        kill_lines = ["No ranked community kills in the last 7 days"]
+        top = []
+
+    leader = level_top[0]
+    level_voice = wardogs_level(
+        date_key,
+        _spoken_player(leader["display_name"]),
+        speak_level(int(leader["wardog_level"])),
+    )
+    rich = cash_top[0]
+    xp_leader = xp_top[0] if xp_top else None
+    xp_spoken = None
+    if xp_leader:
+        xp_val = int(xp_leader.get("career_xp") or xp_leader.get("value") or 0)
+        xp_spoken = speak_cash_words(xp_val) if xp_val >= 1_000_000 else speak_number(xp_val)
+    cash_voice = wardogs_cash_xp(
+        date_key,
+        _spoken_player(rich["display_name"]),
+        speak_cash_words(int(rich["cash"] or 0)),
+        _spoken_player(xp_leader["display_name"]) if xp_leader else None,
+        xp_spoken,
+    )
+
+    beats = [
+        Beat(
+            kind="kills",
+            kicker="TRACKED COMMUNITY SERVERS",
+            title="TOP KILLS THIS WEEK",
+            lines=kill_lines,
+            payload={"players": top, "note": "Community servers only. Not official matchmaking."},
+            duration=8.0,
+            voice=kill_voice,
+        ),
+        Beat(
+            kind="top_levels",
+            kicker="TRACKED LEADERBOARD",
+            title="LEVEL LEADER",
+            lines=[f"{leader['display_name']}   LV {leader['wardog_level']}"],
+            payload={"players": level_top, "metric": "wardog_level", "unit": "LV"},
+            duration=4.5,
+            voice=level_voice,
+        ),
+        Beat(
+            kind="richest",
+            kicker="CASH AND XP",
+            title="CASH LEADER",
+            lines=[
+                f"{rich['display_name']}  {fmt_compact(rich['cash'])} cash",
+                f"XP leader: {xp_leader['display_name']}" if xp_leader else "",
+            ],
+            payload={"players": cash_top, "leader": rich, "level_rank": None, "xp_leader": xp_leader},
+            duration=5.0,
+            voice=cash_voice,
+        ),
+    ]
+    caption = "\n".join([
+        f"WARDOGS weekly stats — {date_label}",
+        "",
+        "Top kills across tracked community servers this week, not official matchmaking.",
+        *(
+            [f"{p['rank']}. {p['name']} — {p['kills']} kills" for p in top]
+            if top
+            else ["No ranked community kills came back for the last 7 days."]
+        ),
+        f"Level leader: {leader['display_name']} at {leader['wardog_level']}.",
+        f"Cash leader: {rich['display_name']} with {fmt_int(rich['cash'])} cash.",
+        "",
+        f"Tracked players only ({fmt_int(tracked)} synced on the tracker). Stats move when players sync.",
+        "Kill totals use each community server's 7-day top 100, so this is top kills across community servers.",
+        "Unofficial fan stats. Not affiliated with BULKHEAD, Team17, or WARDOGS Tracker.",
+        "",
+        " ".join(HASHTAGS),
+        "",
+        f"{CREDIT} ({CREDIT_URL})",
+    ])
+    story = Story(
+        snapshot=latest,
+        previous=previous,
+        history_days=history_days,
+        tracked=tracked,
+        hook=hook,
+        hook_sub=hook_sub,
+        beats=beats,
+        caption=caption,
+        script="",
+        date_label=date_label,
+        hook_duration=8.5,
+        end_duration=3.2,
+        hook_voice="Here's this week's community kill board.",
+        end_voice=wardogs_signoff(date_key),
+    )
+    story.script = build_script(story)
+    return story
 
 
 def _hook(
