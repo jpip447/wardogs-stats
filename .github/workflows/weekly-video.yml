@@ -1,0 +1,85 @@
+name: Weekly WARDOGS stats video
+
+on:
+  schedule:
+    # Mondays 12:47 UTC, after the 11:17 UTC daily pull has time to finish.
+    - cron: "47 12 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wardogs-weekly-video
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: video/requirements.txt
+
+      - name: Install fonts and Python deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-cjk
+          python -m pip install --upgrade pip
+          python -m pip install -r video/requirements.txt
+
+      - name: Render weekly video
+        run: python video/make_video.py --out dist --preview-frames dist/frames
+
+      - name: Upload video artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wardogs-weekly-video
+          path: dist/
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish GitHub Release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DATE=$(python - <<'PY'
+          import sqlite3
+          from datetime import datetime, timezone
+          row = sqlite3.connect("data/wardogs.db").execute(
+              "SELECT captured_at FROM snapshots ORDER BY captured_at DESC LIMIT 1"
+          ).fetchone()
+          print(row[0][:10] if row else datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+          PY
+          )
+          TAG="weekly-video-${DATE}"
+          MP4="dist/wardogs-weekly-${DATE}.mp4"
+          if [ ! -f "$MP4" ]; then
+            echo "Expected $MP4"
+            ls -la dist
+            exit 1
+          fi
+          NOTES=$(cat <<EOF
+          Weekly WARDOGS stats video for ${DATE}.
+
+          Download the MP4 and caption.txt on your phone, then post to TikTok / YouTube Shorts / Reels.
+          Nothing is auto-posted.
+
+          Data from WARDOGS Tracker (https://wardogstracker.gg).
+          Unofficial fan stats. Tracked players only.
+          EOF
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$MP4" dist/caption.txt --clobber
+            gh release edit "$TAG" --notes "$NOTES"
+          else
+            gh release create "$TAG" "$MP4" dist/caption.txt \
+              --title "WARDOGS weekly video ${DATE}" \
+              --notes "$NOTES"
+          fi
+          echo "Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
