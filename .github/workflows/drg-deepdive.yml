@@ -1,0 +1,169 @@
+name: Weekly DRG Deep Dive briefing
+
+on:
+  schedule:
+    # Hourly after the Thursday 11:00 UTC reset, through Friday 12:20 UTC.
+    - cron: "20 11-23 * * 4"
+    - cron: "20 0-12 * * 5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: drg-deepdive-briefing
+  cancel-in-progress: false
+
+jobs:
+  briefing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: games/drg/requirements.txt
+
+      - name: Install fonts, ffmpeg, and Python deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-cjk
+          python -m pip install --upgrade pip
+          python -m pip install -r games/drg/requirements.txt
+          python -m pip install -r video/requirements.txt
+
+      - name: Cache Piper voice
+        uses: actions/cache@v4
+        with:
+          path: video/.voices
+          key: piper-shared-voice-v1
+
+      - name: Pull and validate this week's Deep Dives
+        id: dive
+        run: |
+          set +e
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            python games/drg/pull.py --deep-dive --require-fresh
+            code=$?
+          else
+            python games/drg/pull.py --deep-dive --require-fresh --allow-stale-wait
+            code=$?
+          fi
+          set -e
+          if [ "$code" -ne 0 ]; then
+            exit "$code"
+          fi
+          python - <<'PY'
+          import sqlite3
+          import sys
+          from datetime import datetime, timezone
+          from pathlib import Path
+          sys.path.insert(0, "games/drg")
+          from deepdives import current_reset, iso_z
+          reset = iso_z(current_reset(datetime.now(timezone.utc)))
+          db = Path("data/drg.db")
+          fresh = False
+          start = ""
+          if db.exists():
+              row = sqlite3.connect(db).execute(
+                  "SELECT start_time, validated FROM deep_dives WHERE start_time = ?",
+                  (reset,),
+              ).fetchone()
+              if row and row[1]:
+                  fresh = True
+                  start = row[0]
+          print("reset", reset, "fresh", fresh, start)
+          Path("/tmp/drg_fresh").write_text("true" if fresh else "false")
+          Path("/tmp/drg_date").write_text(start[:10] if start else "")
+          PY
+          echo "fresh=$(cat /tmp/drg_fresh)" >> "$GITHUB_OUTPUT"
+          echo "date=$(cat /tmp/drg_date)" >> "$GITHUB_OUTPUT"
+
+      - name: Skip if this week's release already exists
+        if: steps.dive.outputs.fresh == 'true' && github.event_name != 'workflow_dispatch'
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="drg-deepdive-${{ steps.dive.outputs.date }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Stop early while waiting for fresh data
+        if: steps.dive.outputs.fresh != 'true'
+        run: echo "Deep Dive data is not fresh yet. A later hourly run will retry."
+
+      - name: Render Deep Dive briefing
+        if: steps.dive.outputs.fresh == 'true' && steps.existing.outputs.exists != 'true'
+        run: python games/drg/make_video.py --out dist --preview-frames dist/frames
+
+      - name: Upload video artifact
+        if: steps.dive.outputs.fresh == 'true' && steps.existing.outputs.exists != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: drg-deepdive-briefing
+          path: dist/
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish GitHub Release assets
+        if: steps.dive.outputs.fresh == 'true' && steps.existing.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DATE=$(python - <<'PY'
+          import sqlite3
+          row = sqlite3.connect("data/drg.db").execute(
+              "SELECT start_time FROM deep_dives WHERE validated = 1 ORDER BY start_time DESC LIMIT 1"
+          ).fetchone()
+          print(row[0][:10])
+          PY
+          )
+          TAG="drg-deepdive-${DATE}"
+          MP4="dist/drg-deepdive-${DATE}.mp4"
+          if [ ! -f "$MP4" ]; then
+            echo "Expected $MP4"
+            ls -la dist
+            exit 1
+          fi
+          NOTES=$(cat <<EOF
+          Weekly Deep Rock Galactic Deep Dive briefing for ${DATE}.
+
+          Download the MP4 and caption.txt on your phone, then post to TikTok / YouTube Shorts / Reels.
+          Nothing is auto-posted.
+
+          Deep Dive data: drgapi.com
+          Unofficial fan content, not affiliated with Ghost Ship Games.
+          Loadout notes are suggestions only.
+          EOF
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$MP4" dist/caption.txt --clobber
+            gh release edit "$TAG" --notes "$NOTES"
+          else
+            gh release create "$TAG" "$MP4" dist/caption.txt \
+              --title "DRG Deep Dive briefing ${DATE}" \
+              --notes "$NOTES"
+          fi
+          echo "Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
+
+      - name: Commit validated Deep Dive record
+        if: steps.dive.outputs.fresh == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/drg.db
+          if git diff --cached --quiet; then
+            echo "No database changes to commit."
+            exit 0
+          fi
+          git commit -m "DRG Deep Dive record $(date -u +%Y-%m-%d)"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

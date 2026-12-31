@@ -1,0 +1,114 @@
+# Unofficial class and loadout suggestions for the weekly Deep Dive briefing.
+# These are short fan notes for the video, not official Ghost Ship advice.
+# The channel owner should review and edit this table before posting.
+disclaimer: Suggestions only. Owner review before posting.
+
+warnings:
+  Swarmageddon:
+    class: Gunner
+    tip: Area damage and a shield bubble help when small bugs keep pouring in.
+  Rival Presence:
+    class: Engineer
+    tip: Turrets and platforms give the team a stable nest against rival robots.
+  Ebonite Outbreak:
+    class: Gunner
+    tip: High single-target damage helps crack the extra-tough Ebonite bugs.
+  Scrab Nesting Grounds:
+    class: Scout
+    tip: Light the ceiling and pick off Scrab nests before they drop on the team.
+  Pit Jaw Colony:
+    class: Driller
+    tip: Watch the floor. A Driller can clear packed dirt around Pit Jaw ambushes.
+  Mactera Plague:
+    class: Scout
+    tip: A Scout with a long-range primary can thin flying Mactera before they close in.
+  Cave Leech Cluster:
+    class: Scout
+    tip: Keep a flare overhead and scan the ceiling before anyone walks into a grab.
+  Shield Disruption:
+    class: Gunner
+    tip: Without personal shields, stay close and use the Gunner bubble as the panic button.
+  Low Oxygen:
+    class: Engineer
+    tip: Plan short loops back to Molly or a supply drop so nobody runs dry far from air.
+  Lethal Enemies:
+    class: Gunner
+    tip: Extra damage means fewer greedy swings. Revive fast and keep armor topped up.
+  Elite Threat:
+    class: Gunner
+    tip: Save burst damage for Elite spawns instead of dumping it into the first swarm.
+  Haunted Cave:
+    class: Scout
+    tip: Keep moving and mark the unknown horror so the team never stands still.
+  Regenerative Bugs:
+    class: Driller
+    tip: Finish wounded bugs quickly. Lingering damage lets them heal back up.
+  Exploder Infestation:
+    class: Engineer
+    tip: Hold a choke and let turrets pop Exploders before they reach the drilldozer or nest.
+  Parasites:
+    class: Scout
+    tip: After a kill, step back. Parasites punish anyone who loots too fast.
+  Duck and Cover:
+    class: Engineer
+    tip: Build a roofed nest. Falling rocks punish open ground more than a covered hold.
+  Lithophage Outbreak:
+    class: Driller
+    tip: Clear rockpox foam in lanes the team actually walks, then return to the objective.
+
+anomalies:
+  Critical Weakness:
+    class: Scout
+    tip: Weakpoints matter more this week. A Scout can tag and hit them from range.
+  Rich Atmosphere:
+    class: Gunner
+    tip: Extra oxygen is a gift. Use the spare time to mine side rooms without rushing.
+  Gold Rush:
+    class: Scout
+    tip: Gold is plentiful. Grab what is safe, then get back to the primary objective.
+  Volatile Guts:
+    class: Gunner
+    tip: Bugs pop on death. Keep a little distance after each kill.
+  Blood Sugar:
+    class: Scout
+    tip: Red sugar is scarce. Mine what you find and avoid unnecessary chip damage.
+  Low Gravity:
+    class: Engineer
+    tip: Platforms still help. Place them where a long fall would otherwise waste time.
+
+objectives:
+  Crystal Scan:
+    class: Scout
+    tip: Resonance scans go faster when a Scout lights the cave and reaches high nodes.
+  Escort Duty:
+    class: Engineer
+    tip: Platforms over Doretta and two turrets cover the long refuel stops.
+  Egg:
+    class: Driller
+    tip: Drill straight to egg pockets instead of walking every winding tunnel.
+  Mule:
+    class: Engineer
+    tip: On salvage, a repaired Mini M.U.L.E. nest with turrets holds the uplink better.
+  Morkite:
+    class: Driller
+    tip: A Driller can carve a clean path between Morkite veins and the Minehead.
+  Black Box:
+    class: Gunner
+    tip: Drop a shield on the upload ring and hold until the box finishes.
+  Resinite Mass:
+    class: Scout
+    tip: Resinite often sits off the main path. Scout it, then call the team over.
+  Aquarq:
+    class: Scout
+    tip: Point Extraction is a race. Scout the first Aquarqs while the others set up.
+  Elimination:
+    class: Gunner
+    tip: Save heavy burst for the Dreadnought window and keep adds off the revive.
+
+defaults:
+  - class: Engineer
+    tip: Platforms and turrets buy time on messy Deep Dive stages.
+  - class: Gunner
+    tip: A shield bubble is the safest reset when a warning stacks on a tight cave.
+  - class: Scout
+    tip: Flares and a fast revive keep a Deep Dive from stalling in the dark.

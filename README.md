@@ -169,6 +169,45 @@ Pass `--no-voice` to render without speech. The video uses original generated au
 no official game art, and keeps TikTok-safe margins. Credit on screen and in the
 caption: **Data from WARDOGS Tracker**.
 
+## Deep Rock Galactic
+
+`games/drg/` is a separate Deep Rock Galactic pipeline. It does not change the
+WARDOGS pull, site, or weekly video.
+
+Daily data, all free and unauthenticated:
+
+- Steam concurrent players for app 548430
+- Global achievement percentages, with readable names from the Steam community page
+- Official Steam community announcements (titles and links only; patch-note text is not stored)
+
+Weekly Deep Dives:
+
+- Primary: https://drgapi.com/v1/deepdives
+- Fallback: https://raw.githubusercontent.com/MoritzHayden/drg-api/main/src/v1/json/deep_dives.json
+- Optional cross-check: https://hoxxes-briefing.vercel.app/api/v1/briefing
+- Freshness: seeds must match https://drg.ghostship.dk/events/deepdive, and the
+  rotation must not match last week's stored seeds
+
+Do not use the DRG wiki. Its text is CC BY-NC-SA.
+
+```bash
+python3 -m pip install -r games/drg/requirements.txt
+python3 games/drg/pull.py                  # daily Steam snapshot + Deep Dive record
+python3 games/drg/hoxxes.py                # markdown summary for a Sunday newsletter
+python3 games/drg/make_video.py --out games/drg/out
+```
+
+`.github/workflows/drg-daily.yml` stores `data/drg.db` and `data/drg-hoxxes.md`.
+`.github/workflows/drg-deepdive.yml` runs hourly from Thursday 11:20 UTC through
+Friday 12:20 UTC, waits until the new rotation validates, then publishes a
+GitHub Release tagged `drg-deepdive-YYYY-MM-DD` with the MP4 and `caption.txt`.
+`workflow_dispatch` is available on both workflows.
+
+The 9:16 briefing reuses the shared Piper voice, captions, and audio mix from
+`video/`. Loadout notes come from `games/drg/suggestions.yaml` and are labeled
+as suggestions. Credit on screen and in the caption: **Deep Dive data: drgapi.com**.
+Unofficial fan content, not affiliated with Ghost Ship Games.
+
 ## Samples
 
 `samples/` holds real responses captured on Dec 30, 2026, plus `samples/NOTES.md`
