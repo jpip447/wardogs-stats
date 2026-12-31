@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
-from stats import build_story, safe_name, story_duration  # noqa: E402
+from stats import build_story, safe_name, speak_name, story_duration  # noqa: E402
 
 DB = ROOT.parent / "data" / "wardogs.db"
 
@@ -49,6 +49,15 @@ class StatsTests(unittest.TestCase):
         self.assertEqual(safe_name(None, 3), "Player #3")
         self.assertEqual(safe_name("Pressure cook my greasy balls", 3), "Player #3")
         self.assertEqual(safe_name("~ SmOk3 ~", 1), "~ SmOk3 ~")
+
+    def test_speak_name_maps_tags_and_skips_unpronounceable(self):
+        self.assertEqual(speak_name("~ SmOk3 ~"), "Smoke")
+        self.assertEqual(speak_name("XODA"), "Zoda")
+        self.assertEqual(speak_name("Fob Builder"), "Fob Builder")
+        self.assertEqual(speak_name("Tescaro"), "Tescaro")
+        self.assertIsNone(speak_name("huzur.tar.gz2"))
+        self.assertIsNone(speak_name("rN.."))
+        self.assertIsNone(speak_name("#1 recon"))
 
 
 if __name__ == "__main__":

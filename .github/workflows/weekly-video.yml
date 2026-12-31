@@ -37,7 +37,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: video/.voices
-          key: piper-en_US-lessac-medium-v1
+          key: piper-en_US-joe-medium-v1
 
       - name: Render weekly video
         run: python video/make_video.py --out dist --preview-frames dist/frames

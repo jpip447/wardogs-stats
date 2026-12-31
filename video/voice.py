@@ -1,6 +1,11 @@
-"""Free offline voiceover with Piper. Scene length follows the spoken line."""
+"""Deep male announcer voiceover with Piper plus a short arena treatment.
+
+The voice is a stock Piper model, not a clone of any real person, and the
+processing uses only ffmpeg filters. Scene length follows the processed line.
+"""
 from __future__ import annotations
 
+import subprocess
 import urllib.request
 import wave
 from dataclasses import dataclass
@@ -8,13 +13,13 @@ from pathlib import Path
 
 import numpy as np
 
-VOICE_NAME = "en_US-lessac-medium"
-VOICE_BASE = (
-    "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/"
-    + VOICE_NAME
-)
+# Deepest stock male voice that stayed intelligible after the announcer chain.
+VOICE_NAME = "en_US-joe-medium"
 MODEL_DIR = Path(__file__).resolve().parent / ".voices"
-LENGTH_SCALE = 0.84
+# Slightly slower than conversational TTS so each callout lands.
+LENGTH_SCALE = 1.04
+# About a third of a semitone down. Larger drops made the callouts harder to follow.
+PITCH_RATIO = 0.985
 
 
 @dataclass
@@ -22,17 +27,27 @@ class Spoken:
     text: str
     wav: Path
     duration: float
-    phrases: list[tuple[float, float, str]]  # start, end, caption text relative to clip
+    phrases: list[tuple[float, float, str]]
 
 
-def model_paths() -> tuple[Path, Path]:
-    return MODEL_DIR / f"{VOICE_NAME}.onnx", MODEL_DIR / f"{VOICE_NAME}.onnx.json"
+def model_paths(voice_name: str = VOICE_NAME) -> tuple[Path, Path]:
+    return MODEL_DIR / f"{voice_name}.onnx", MODEL_DIR / f"{voice_name}.onnx.json"
 
 
-def ensure_voice() -> Path:
-    onnx, cfg = model_paths()
+def voice_url(voice_name: str = VOICE_NAME) -> str:
+    # rhasspy layout: en/en_US/joe/medium/en_US-joe-medium.onnx
+    locale, rest = voice_name.split("-", 1)
+    speaker, quality = rest.rsplit("-", 1)
+    lang = locale.split("_", 1)[0]
+    return f"https://huggingface.co/rhasspy/piper-voices/resolve/main/{lang}/{locale}/{speaker}/{quality}/{voice_name}"
+
+
+def ensure_voice(voice_name: str = VOICE_NAME) -> Path:
+    onnx = MODEL_DIR / f"{voice_name}.onnx"
+    cfg = MODEL_DIR / f"{voice_name}.onnx.json"
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
-    for path, url in ((onnx, VOICE_BASE + ".onnx"), (cfg, VOICE_BASE + ".onnx.json")):
+    base = voice_url(voice_name)
+    for path, url in ((onnx, base + ".onnx"), (cfg, base + ".onnx.json")):
         if path.exists() and path.stat().st_size > 1000:
             continue
         print(f"downloading {url}")
@@ -50,45 +65,43 @@ def _write_wav(path: Path, audio: np.ndarray, sr: int) -> None:
         wf.writeframes(pcm.tobytes())
 
 
-def _phrases_from_alignments(text: str, alignments, sr: int) -> list[tuple[float, float, str]]:
-    """Group spoken words into short on-screen phrases using Piper alignments."""
-    words = [w for w in text.replace("—", " ").split() if w]
-    if not alignments:
-        return _even_phrases(text, 0.0)
+def wav_duration(path: Path) -> float:
+    with wave.open(str(path), "rb") as wf:
+        return wf.getnframes() / float(wf.getframerate())
 
-    # Space phonemes mark word boundaries in Piper's espeak output.
-    groups: list[tuple[float, float]] = []
-    t = 0.0
-    start = 0.0
-    in_word = False
-    for al in alignments:
-        dur = al.num_samples / sr
-        phon = al.phoneme
-        if phon in {" ", "^", "$"} or phon.strip() == "":
-            if in_word:
-                groups.append((start, t))
-                in_word = False
-        else:
-            if not in_word:
-                start = t
-                in_word = True
-        t += dur
-    if in_word:
-        groups.append((start, t))
 
-    if len(groups) != len(words):
-        total = t or 1.0
-        return _even_phrases(text, total)
+def announcer_filter(sample_rate: int, pitch_ratio: float = PITCH_RATIO) -> str:
+    """Slight pitch-down, low-end weight, compression, short arena echo, limiter."""
+    parts: list[str] = []
+    if abs(pitch_ratio - 1.0) > 0.001:
+        parts.append(f"asetrate={int(sample_rate * pitch_ratio)}")
+        parts.append(f"aresample={sample_rate}")
+        parts.append(f"atempo={1.0 / pitch_ratio:.4f}")
+    parts.extend(
+        [
+            "highpass=f=80",
+            "bass=g=3:f=130:w=0.7",
+            "equalizer=f=200:t=q:w=1:g=1.5",
+            "acompressor=threshold=-18dB:ratio=3:attack=5:release=60:makeup=2",
+            "aecho=0.92:0.85:18|36:0.08|0.04",
+            "alimiter=limit=0.95",
+        ]
+    )
+    return ",".join(parts)
 
-    phrases: list[tuple[float, float, str]] = []
-    i = 0
-    while i < len(words):
-        j = min(len(words), i + 4)
-        # Keep a phrase on one breath: extend a little if the next word is tiny.
-        chunk = " ".join(words[i:j])
-        phrases.append((groups[i][0], groups[j - 1][1], chunk))
-        i = j
-    return phrases
+
+def process_announcer(src: Path, dest: Path, sample_rate: int) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        "ffmpeg", "-y", "-i", str(src),
+        "-af", announcer_filter(sample_rate),
+        "-ac", "1",
+        str(dest),
+    ]
+    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if proc.returncode != 0:
+        err = proc.stderr.decode("utf-8", "replace")[-1500:]
+        raise RuntimeError(f"announcer processing failed:\n{err}")
 
 
 def _even_phrases(text: str, duration: float) -> list[tuple[float, float, str]]:
@@ -96,43 +109,40 @@ def _even_phrases(text: str, duration: float) -> list[tuple[float, float, str]]:
     if not words:
         return []
     duration = max(duration, 0.4)
-    groups = []
-    i = 0
     parts = []
+    i = 0
     while i < len(words):
         parts.append(words[i : i + 4])
         i += 4
     slot = duration / len(parts)
-    for n, part in enumerate(parts):
-        groups.append((n * slot, (n + 1) * slot, " ".join(part)))
-    return groups
+    return [(n * slot, (n + 1) * slot, " ".join(part)) for n, part in enumerate(parts)]
 
 
-def synthesize_lines(lines: list[str], out_dir: Path) -> list[Spoken]:
+def synthesize_lines(
+    lines: list[str],
+    out_dir: Path,
+    voice_name: str = VOICE_NAME,
+    length_scale: float = LENGTH_SCALE,
+) -> list[Spoken]:
     from piper import PiperVoice, SynthesisConfig
 
-    model = ensure_voice()
-    voice = PiperVoice.load(str(model), include_alignments=True)
-    cfg = SynthesisConfig(length_scale=LENGTH_SCALE, sentence_silence=0.02)
+    model = ensure_voice(voice_name)
+    voice = PiperVoice.load(str(model), include_alignments=False)
+    cfg = SynthesisConfig(length_scale=length_scale, sentence_silence=0.08)
     sr = voice.config.sample_rate
     spoken: list[Spoken] = []
     out_dir.mkdir(parents=True, exist_ok=True)
     for i, text in enumerate(lines):
-        chunks = list(voice.synthesize(text, syn_config=cfg, include_alignments=True))
+        chunks = list(voice.synthesize(text, syn_config=cfg))
         if not chunks:
             raise RuntimeError(f"Piper produced no audio for: {text}")
         audio = np.concatenate([c.audio_float_array for c in chunks])
-        alignments = []
-        for c in chunks:
-            if c.phoneme_alignments:
-                alignments.extend(c.phoneme_alignments)
+        raw = out_dir / f"vo_{i:02d}_raw.wav"
         wav = out_dir / f"vo_{i:02d}.wav"
-        _write_wav(wav, audio, sr)
-        duration = len(audio) / sr
-        phrases = _phrases_from_alignments(text, alignments or None, sr)
-        if phrases and phrases[-1][1] <= 0:
-            phrases = _even_phrases(text, duration)
-        spoken.append(Spoken(text=text, wav=wav, duration=duration, phrases=phrases))
+        _write_wav(raw, audio, sr)
+        process_announcer(raw, wav, sr)
+        duration = wav_duration(wav)
+        spoken.append(Spoken(text=text, wav=wav, duration=duration, phrases=_even_phrases(text, duration)))
         print(f"  VO {duration:.2f}s  {text}")
     return spoken
 

@@ -128,7 +128,7 @@ class Story:
     hook_duration: float = 1.6
     end_duration: float = 2.2
     hook_voice: str = ""
-    end_voice: str = "Follow for weekly WARDOGS stats."
+    end_voice: str = "Follow for weekly stats."
 
 
 def load_snapshots(conn: sqlite3.Connection) -> list[Snapshot]:
@@ -468,7 +468,7 @@ def build_story(db_path: Path) -> Story:
                     lines=[f"Peak {fmt_int(peak['players'])} players"],
                     payload={"hourly": hourly, "peak": peak, "tracked": tracked},
                     duration=3.0,
-                    voice=f"Players online peaked at {fmt_int(peak['players'])} in the last day.",
+                    voice=f"Peak online. {speak_count(int(peak['players']))}.",
                 )
             )
 
@@ -489,7 +489,7 @@ def build_story(db_path: Path) -> Story:
                     lines=[f"{counts['n200']} tracked players are level 200+"],
                     payload=counts,
                     duration=2.8,
-                    voice=f"Only {counts['n250']} tracked players are level 250 or higher.",
+                    voice=f"Only {speak_board_number(int(counts['n250']))} at level two fifty.",
                 )
             )
 
@@ -608,80 +608,207 @@ def _caption(latest: Snapshot, tracked: int, beats: list[Beat], hook: str, date_
     return "\n".join(bits).strip() + "\n"
 
 
-def speak_name(name: str) -> str:
-    cleaned = re.sub(r"[^A-Za-z0-9]+", " ", name or "").strip()
-    return cleaned or "a tracked player"
+# Spoken forms for tags Piper otherwise misreads. Keys are lowercase, symbols stripped.
+_PHONETIC_NAMES = {
+    "smoke": "Smoke",
+    "smok3": "Smoke",
+    "xoda": "Zoda",
+    "fob builder": "Fob Builder",
+    "tescaro": "Tescaro",
+    "vava": "Vava",
+    "final warning": "Final Warning",
+    "cleansky": "Clean Sky",
+}
+
+_LEET = str.maketrans({
+    "0": "o",
+    "1": "i",
+    "3": "e",
+    "4": "a",
+    "5": "s",
+    "7": "t",
+    "@": "a",
+    "$": "s",
+})
+
+_ONES = (
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+    "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+    "seventeen", "eighteen", "nineteen",
+)
+_TENS = ("", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
+
+
+def _under_100(n: int) -> str:
+    if n < 20:
+        return _ONES[n]
+    tens, ones = divmod(n, 10)
+    if ones == 0:
+        return _TENS[tens]
+    return f"{_TENS[tens]}-{_ONES[ones]}"
+
+
+def speak_board_number(n: int) -> str:
+    """Announcer reading for levels and ranks: 292 -> 'two ninety-two'."""
+    n = int(n)
+    if n < 0:
+        n = abs(n)
+    if n < 100:
+        return _under_100(n)
+    if n < 1000:
+        head, rest = divmod(n, 100)
+        if rest == 0:
+            return f"{_ONES[head]} hundred"
+        if rest < 10:
+            return f"{_ONES[head]} oh {_ONES[rest]}"
+        return f"{_ONES[head]} {_under_100(rest)}"
+    return str(n)
+
+
+def _pronounceable_token(token: str) -> bool:
+    if not token.isalpha() or not (2 <= len(token) <= 16):
+        return False
+    letters = token.lower()
+    if not any(ch in "aeiouy" for ch in letters):
+        return False
+    if re.search(r"[^aeiouy]{5,}", letters):
+        return False
+    return True
+
+
+def speak_name(name: str | None) -> str | None:
+    """Return a speakable player name, or None if the tag should be skipped."""
+    raw = name or ""
+    cleaned = re.sub(r"[^A-Za-z0-9]+", " ", raw).strip()
+    if not cleaned:
+        return None
+    key = cleaned.lower()
+    if key in _PHONETIC_NAMES:
+        return _PHONETIC_NAMES[key]
+    mapped_key = key.translate(_LEET)
+    if mapped_key in _PHONETIC_NAMES:
+        return _PHONETIC_NAMES[mapped_key]
+
+    spoken_words: list[str] = []
+    for token in cleaned.split():
+        if token.isdigit():
+            return None
+        mapped = token.translate(_LEET)
+        if mapped.lower() in _PHONETIC_NAMES:
+            spoken_words.append(_PHONETIC_NAMES[mapped.lower()])
+            continue
+        if not _pronounceable_token(mapped):
+            return None
+        spoken_words.append(mapped[:1].upper() + mapped[1:].lower())
+    if not spoken_words:
+        return None
+    spoken = " ".join(spoken_words)
+    if len(spoken) > 28:
+        return None
+    return spoken
 
 
 def speak_count(n: int) -> str:
+    n = int(n)
     if n >= 10000:
-        thousands = n / 1000.0
-        if abs(thousands - round(thousands)) < 0.05:
-            return f"{int(round(thousands))} thousand"
-        return f"{thousands:.0f} thousand"
-    return str(int(n))
+        thousands = int(round(n / 1000.0))
+        head = _under_100(thousands) if thousands < 100 else str(thousands)
+        return f"{head} thousand"
+    if n < 100:
+        return _under_100(n)
+    return str(n)
 
 
 def speak_cash(n: int) -> str:
     if n >= 1_000_000:
         millions = n / 1_000_000
-        text = f"{millions:.1f}".rstrip("0").rstrip(".")
-        return f"{text} million"
+        whole = int(millions)
+        tenth = int(round((millions - whole) * 10))
+        if tenth == 10:
+            whole += 1
+            tenth = 0
+        head = _under_100(whole) if whole < 100 else str(whole)
+        if tenth:
+            return f"{head} point {_ONES[tenth]} million"
+        return f"{head} million"
     if n >= 1000:
-        return f"{n / 1000:.0f} thousand"
-    return str(int(n))
+        thousands = int(round(n / 1000.0))
+        return f"{_under_100(thousands) if thousands < 100 else str(thousands)} thousand"
+    return _under_100(int(n)) if n < 100 else str(int(n))
 
 
 def _voice_hook(hook: str, hook_sub: str) -> str:
-    flat = " ".join(hook.split())
-    flat = flat.replace("ISN'T", "isn't").replace("DOESN'T", "doesn't")
-    # "isn't" is easy to hear as "is in", so the spoken hook uses "is not".
     if "RICHEST" in hook.upper() and "TOP 100" in hook.upper():
-        return "The richest player is not in the top one hundred."
+        return "Richest dog. Not top one hundred."
     if "RICHEST" in hook.upper() and "TOP 50" in hook.upper():
-        return "The richest player is not in the top fifty."
-    return flat[:90].replace("isn't", "is not").replace("doesn't", "does not")
+        return "Richest dog. Not top fifty."
+    if "DOESN'T" in hook.upper() or "MOST XP" in hook.upper():
+        return "Level one. Does not have the most XP."
+    flat = " ".join(hook.split()).replace("ISN'T", "is not").replace("DOESN'T", "does not")
+    return flat[:90]
 
 
 def _voice_levels(players: list[dict]) -> str:
     p = players[0]
-    return f"Level leader is at level {p['wardog_level']}."
+    level = speak_board_number(int(p["wardog_level"]))
+    spoken = speak_name(p["display_name"])
+    if spoken:
+        return f"Level leader. {spoken}. {level.capitalize()}."
+    return f"Level leader. {level.capitalize()}."
 
 
 def _voice_climbers(players: list[dict]) -> str:
     p = players[0]
-    return f"{speak_name(p['display_name'])} climbed {p['gained']} levels this week."
+    gained = speak_board_number(int(p["gained"]))
+    spoken = speak_name(p["display_name"])
+    if spoken:
+        return f"{spoken}. Up {gained} levels."
+    return f"Biggest climber. Up {gained} levels."
 
 
 def _voice_twist(twist: dict, level_top: list[dict]) -> str:
     b = twist["xp_leader"]
+    spoken = speak_name(b["display_name"])
+    level = speak_board_number(int(b["wardog_level"]))
     if twist["mode"] == "rank2_more_xp":
-        return f"{speak_name(b['display_name'])} is level two, but has more XP than level one."
+        if spoken:
+            return f"{spoken}. Level two. More XP than level one."
+        return "Level two. More XP than level one."
     if twist["mode"] == "xp_outlier":
-        return (
-            f"Experience rank {b['rank']} is only level {b['wardog_level']}."
-        )
-    return f"{speak_name(b['display_name'])} leads career XP, not the level board."
+        rank = speak_board_number(int(b["rank"]))
+        if spoken:
+            return f"{spoken}. XP {rank}. Level {level}."
+        return f"XP {rank}. Level {level}."
+    if spoken:
+        return f"{spoken}. Leads career XP."
+    return "Career XP leader. Not the level leader."
 
 
 def _voice_richest(rich: dict, rank: int | None) -> str:
     cash = speak_cash(int(rich["cash"]))
-    if rank and rank > 50:
-        return f"{cash}. Rank {rank}."
-    return f"{cash} cash at level {rich['wardog_level']}."
+    spoken = speak_name(rich["display_name"])
+    cash_call = cash[:1].upper() + cash[1:]
+    if spoken:
+        return f"{spoken}. {cash_call}."
+    return f"Richest dog. {cash_call}."
 
 
 def _voice_roles(most: dict, least: dict) -> str:
-    return f"{most['role'].title()} is the top main role. {least['role'].title()} is last."
+    top = ROLE_LABEL.get(most["role"], most["role"]).title()
+    last = ROLE_LABEL.get(least["role"], least["role"]).title()
+    return f"{top} is first. {last} is last."
 
 
 def _voice_steam(n: int) -> str:
-    return f"About {speak_count(n)} players are on Steam right now."
+    return f"{speak_count(n).capitalize()} on Steam."
 
 
 def _voice_trend(label: str, now: int, delta: int) -> str:
     direction = "up" if delta >= 0 else "down"
-    return f"{label.title()} are {direction} {speak_count(abs(delta))} from last week, now {speak_count(now)}."
+    return (
+        f"{label.title()} {direction} {speak_count(abs(delta))}. "
+        f"Now {speak_count(now)}."
+    )
 
 
 def build_script(story: Story) -> str:

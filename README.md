@@ -163,11 +163,13 @@ Phone download:
 The same files are also on the Actions run under Artifacts → `wardogs-weekly-video`.
 Release assets are easier to save on a phone.
 
-The cut is about 15–25 seconds, with hard scene changes, a Piper voiceover
-(`en_US-lessac-medium`), ducked background pulse, and burned-in phrase captions.
-Pass `--no-voice` to render without speech. The video uses original generated audio,
-no official game art, and keeps TikTok-safe margins. Credit on screen and in the
-caption: **Data from WARDOGS Tracker**.
+The cut is about 15–25 seconds, with hard scene changes, a deep male Piper
+announcer (`en_US-joe-medium`) processed with a slight pitch-down, low-end EQ,
+compression, and a short arena echo, a ducked background pulse, and burned-in
+phrase captions. The voice is a stock model, not a clone of any real person, and
+the video uses no game audio. Pass `--no-voice` to render without speech. The
+video uses original generated audio, no official game art, and keeps TikTok-safe
+margins. Credit on screen and in the caption: **Data from WARDOGS Tracker**.
 
 ## Deep Rock Galactic
 

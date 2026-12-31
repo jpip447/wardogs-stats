@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 from audio import mix_voiceover, write_beat  # noqa: E402
 from render import FPS, H, W, frame_at, timeline  # noqa: E402
 from stats import build_script, build_story, story_duration  # noqa: E402
-from voice import synthesize_lines, voice_available  # noqa: E402
+from voice import VOICE_NAME, synthesize_lines, voice_available  # noqa: E402
 
 HOOK_MIN, HOOK_MAX = 1.5, 2.6
 BEAT_MIN, BEAT_MAX = 2.5, 3.6
@@ -158,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
     if use_voice:
         lines = [story.hook_voice] + [b.voice for b in story.beats] + [story.end_voice]
         try:
-            print("synthesizing voiceover with Piper (en_US-lessac-medium)")
+            print(f"synthesizing announcer voiceover with Piper ({VOICE_NAME})")
             spoken = synthesize_lines(lines, tmp_path / "vo")
             cues = apply_voice_timing(story, spoken)
         except Exception as e:
