@@ -5,12 +5,24 @@ framed as tracked players, not the whole player base.
 """
 from __future__ import annotations
 
+import os
 import re
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+
+from hostscript import (
+    speak_cash as speak_cash_words,
+    speak_level,
+    speak_number,
+    wardogs_cash_xp,
+    wardogs_kills,
+    wardogs_level,
+    wardogs_signoff,
+)
+from kills import fetch_combined_kills
 
 ROLES = ["assault", "medic", "recon", "support", "driver", "pilot"]
 ROLE_LABEL = {r: r.upper() for r in ROLES}
@@ -128,7 +140,7 @@ class Story:
     hook_duration: float = 1.6
     end_duration: float = 2.2
     hook_voice: str = ""
-    end_voice: str = "Follow for weekly WARDOGS stats."
+    end_voice: str = "That's the week in WARDOGS. Follow for the next one."
 
 
 def load_snapshots(conn: sqlite3.Connection) -> list[Snapshot]:
@@ -318,6 +330,23 @@ def build_story(db_path: Path) -> Story:
         hourly = hourly_curve(conn, sid)
         counts = level_counts(conn, sid)
         twist = _xp_twist(level_top, xp_top)
+        date_label = latest.captured_at.strftime("%b %-d, %Y").upper()
+        date_key = latest.snapshot_key or date_label
+
+        kill_board = None
+        if not os.environ.get("WARDOGS_SKIP_KILL_FETCH"):
+            try:
+                kill_board = fetch_combined_kills()
+            except Exception as exc:
+                print(f"warning: community kill board unavailable ({exc})")
+                kill_board = None
+
+        if kill_board is not None and level_top and cash_top:
+            story = _kill_led_story(
+                latest, previous, history_days, tracked, level_top, xp_top, cash_top,
+                kill_board, date_label, date_key,
+            )
+            return story
 
         beats: list[Beat] = []
 
@@ -468,7 +497,7 @@ def build_story(db_path: Path) -> Story:
                     lines=[f"Peak {fmt_int(peak['players'])} players"],
                     payload={"hourly": hourly, "peak": peak, "tracked": tracked},
                     duration=3.0,
-                    voice=f"Players online peaked at {fmt_int(peak['players'])} in the last day.",
+                    voice=f"Players online peaked at {speak_count(int(peak['players']))}.",
                 )
             )
 
@@ -489,12 +518,11 @@ def build_story(db_path: Path) -> Story:
                     lines=[f"{counts['n200']} tracked players are level 200+"],
                     payload=counts,
                     duration=2.8,
-                    voice=f"Only {counts['n250']} tracked players are level 250 or higher.",
+                    voice=f"Only {speak_board_number(int(counts['n250']))} tracked players are at level two fifty.",
                 )
             )
 
         hook, hook_sub = _hook(latest, tracked, level_top, cash_top, twist, counts, previous, conn, sid)
-        date_label = latest.captured_at.strftime("%b %-d, %Y").upper()
         caption = _caption(latest, tracked, beats, hook, date_label)
         story = Story(
             snapshot=latest,
@@ -513,6 +541,143 @@ def build_story(db_path: Path) -> Story:
         return story
     finally:
         conn.close()
+
+
+def _spoken_player(name: str | None) -> str:
+    spoken = speak_name(name)
+    return spoken or "a tracked player"
+
+
+def _kill_led_story(
+    latest: Snapshot,
+    previous: Snapshot | None,
+    history_days: float,
+    tracked: int,
+    level_top: list[dict],
+    xp_top: list[dict],
+    cash_top: list[dict],
+    kill_board: dict,
+    date_label: str,
+    date_key: str,
+) -> Story:
+    top = (kill_board.get("players") or [])[:3]
+    hook = "TOP KILLS\nTHIS WEEK" if (kill_board.get("window") or "7d") == "7d" else (
+        "TOP KILLS\nTHIS MONTH" if kill_board.get("window") == "30d" else "TOP KILLS\nOVERALL"
+    )
+    hook_sub = "Tracked community servers, not official matchmaking"
+    window = kill_board.get("window") or "7d"
+    period = {"7d": "this week", "30d": "this month", "all": "overall"}.get(window, "this week")
+    if len(top) >= 3:
+        names = [_spoken_player(p["name"]) for p in top]
+        kills = [speak_number(int(p["kills"])) for p in top]
+        kill_voice = wardogs_kills(
+            date_key, names[0], kills[0], names[1], kills[1], names[2], kills[2], period=period
+        )
+        kill_lines = [f"#{p['rank']}  {p['name']}   {p['kills']} kills" for p in top]
+    else:
+        kill_voice = (
+            f"Across every community server {period}, the tracked kill board is quiet. "
+            "No ranked kills came back."
+        )
+        kill_lines = [f"No ranked community kills {period}"]
+        top = []
+
+    leader = level_top[0]
+    level_voice = wardogs_level(
+        date_key,
+        _spoken_player(leader["display_name"]),
+        speak_level(int(leader["wardog_level"])),
+    )
+    rich = cash_top[0]
+    xp_leader = xp_top[0] if xp_top else None
+    xp_spoken = None
+    if xp_leader:
+        xp_val = int(xp_leader.get("career_xp") or xp_leader.get("value") or 0)
+        xp_spoken = speak_cash_words(xp_val) if xp_val >= 1_000_000 else speak_number(xp_val)
+    cash_voice = wardogs_cash_xp(
+        date_key,
+        _spoken_player(rich["display_name"]),
+        speak_cash_words(int(rich["cash"] or 0)),
+        _spoken_player(xp_leader["display_name"]) if xp_leader else None,
+        xp_spoken,
+    )
+
+    beats = [
+        Beat(
+            kind="kills",
+            kicker="TRACKED COMMUNITY SERVERS",
+            title={"7d": "TOP KILLS THIS WEEK", "30d": "TOP KILLS THIS MONTH", "all": "TOP KILLS OVERALL"}.get(
+                kill_board.get("window") or "7d", "TOP KILLS THIS WEEK"
+            ),
+            lines=kill_lines,
+            payload={
+                "players": top,
+                "window": window,
+                "note": "Community servers only. Not official matchmaking.",
+            },
+            duration=8.0,
+            voice=kill_voice,
+        ),
+        Beat(
+            kind="top_levels",
+            kicker="TRACKED LEADERBOARD",
+            title="LEVEL LEADER",
+            lines=[f"{leader['display_name']}   LV {leader['wardog_level']}"],
+            payload={"players": level_top, "metric": "wardog_level", "unit": "LV"},
+            duration=4.5,
+            voice=level_voice,
+        ),
+        Beat(
+            kind="richest",
+            kicker="CASH AND XP",
+            title="CASH LEADER",
+            lines=[
+                f"{rich['display_name']}  {fmt_compact(rich['cash'])} cash",
+                f"XP leader: {xp_leader['display_name']}" if xp_leader else "",
+            ],
+            payload={"players": cash_top, "leader": rich, "level_rank": None, "xp_leader": xp_leader},
+            duration=5.0,
+            voice=cash_voice,
+        ),
+    ]
+    caption = "\n".join([
+        f"WARDOGS weekly stats — {date_label}",
+        "",
+        f"Top kills across tracked community servers {period}, not official matchmaking.",
+        *(
+            [f"{p['rank']}. {p['name']} — {p['kills']} kills" for p in top]
+            if top
+            else [f"No ranked community kills came back {period}."]
+        ),
+        f"Level leader: {leader['display_name']} at {leader['wardog_level']}.",
+        f"Cash leader: {rich['display_name']} with {fmt_int(rich['cash'])} cash.",
+        "",
+        f"Tracked players only ({fmt_int(tracked)} synced on the tracker). Stats move when players sync.",
+        "Kill totals use each community server's top 100 for the chosen window, so this is top kills across community servers.",
+        "Unofficial fan stats. Not affiliated with BULKHEAD, Team17, or WARDOGS Tracker.",
+        "",
+        " ".join(HASHTAGS),
+        "",
+        f"{CREDIT} ({CREDIT_URL})",
+    ])
+    story = Story(
+        snapshot=latest,
+        previous=previous,
+        history_days=history_days,
+        tracked=tracked,
+        hook=hook,
+        hook_sub=hook_sub,
+        beats=beats,
+        caption=caption,
+        script="",
+        date_label=date_label,
+        hook_duration=8.5,
+        end_duration=3.2,
+        hook_voice="Here's this week's community kill board.",
+        end_voice=wardogs_signoff(date_key),
+    )
+    story.script = build_script(story)
+    return story
 
 
 def _hook(
@@ -608,80 +773,203 @@ def _caption(latest: Snapshot, tracked: int, beats: list[Beat], hook: str, date_
     return "\n".join(bits).strip() + "\n"
 
 
-def speak_name(name: str) -> str:
-    cleaned = re.sub(r"[^A-Za-z0-9]+", " ", name or "").strip()
-    return cleaned or "a tracked player"
+# Spoken forms for tags the voice otherwise misreads. Keys are lowercase, symbols stripped.
+_PHONETIC_NAMES = {
+    "smoke": "Smoke",
+    "smok3": "Smoke",
+    "xoda": "Zoda",
+    "fob builder": "Fob Builder",
+    "tescaro": "Tescaro",
+    "vava": "Vava",
+    "final warning": "Final Warning",
+    "cleansky": "Clean Sky",
+}
+
+_LEET = str.maketrans({
+    "0": "o",
+    "1": "i",
+    "3": "e",
+    "4": "a",
+    "5": "s",
+    "7": "t",
+    "@": "a",
+    "$": "s",
+})
+
+_ONES = (
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+    "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+    "seventeen", "eighteen", "nineteen",
+)
+_TENS = ("", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
+
+
+def _under_100(n: int) -> str:
+    if n < 20:
+        return _ONES[n]
+    tens, ones = divmod(n, 10)
+    if ones == 0:
+        return _TENS[tens]
+    return f"{_TENS[tens]}-{_ONES[ones]}"
+
+
+def speak_board_number(n: int) -> str:
+    """Announcer reading for levels and ranks: 292 -> 'two ninety-two'."""
+    n = int(n)
+    if n < 0:
+        n = abs(n)
+    if n < 100:
+        return _under_100(n)
+    if n < 1000:
+        head, rest = divmod(n, 100)
+        if rest == 0:
+            return f"{_ONES[head]} hundred"
+        if rest < 10:
+            return f"{_ONES[head]} oh {_ONES[rest]}"
+        return f"{_ONES[head]} {_under_100(rest)}"
+    return str(n)
+
+
+def _pronounceable_token(token: str) -> bool:
+    if not token.isalpha() or not (2 <= len(token) <= 16):
+        return False
+    letters = token.lower()
+    if not any(ch in "aeiouy" for ch in letters):
+        return False
+    if re.search(r"[^aeiouy]{5,}", letters):
+        return False
+    return True
+
+
+def speak_name(name: str | None) -> str | None:
+    """Return a speakable player name, or None if the tag should be skipped."""
+    raw = name or ""
+    cleaned = re.sub(r"[^A-Za-z0-9]+", " ", raw).strip()
+    if not cleaned:
+        return None
+    key = cleaned.lower()
+    if key in _PHONETIC_NAMES:
+        return _PHONETIC_NAMES[key]
+    mapped_key = key.translate(_LEET)
+    if mapped_key in _PHONETIC_NAMES:
+        return _PHONETIC_NAMES[mapped_key]
+
+    spoken_words: list[str] = []
+    for token in cleaned.split():
+        if token.isdigit():
+            return None
+        mapped = token.translate(_LEET)
+        if mapped.lower() in _PHONETIC_NAMES:
+            spoken_words.append(_PHONETIC_NAMES[mapped.lower()])
+            continue
+        if not _pronounceable_token(mapped):
+            return None
+        spoken_words.append(mapped[:1].upper() + mapped[1:].lower())
+    if not spoken_words:
+        return None
+    spoken = " ".join(spoken_words)
+    if len(spoken) > 28:
+        return None
+    return spoken
 
 
 def speak_count(n: int) -> str:
+    n = int(n)
     if n >= 10000:
-        thousands = n / 1000.0
-        if abs(thousands - round(thousands)) < 0.05:
-            return f"{int(round(thousands))} thousand"
-        return f"{thousands:.0f} thousand"
-    return str(int(n))
+        thousands = int(round(n / 1000.0))
+        head = _under_100(thousands) if thousands < 100 else str(thousands)
+        return f"{head} thousand"
+    if n < 100:
+        return _under_100(n)
+    return str(n)
 
 
 def speak_cash(n: int) -> str:
     if n >= 1_000_000:
         millions = n / 1_000_000
-        text = f"{millions:.1f}".rstrip("0").rstrip(".")
-        return f"{text} million"
+        whole = int(millions)
+        tenth = int(round((millions - whole) * 10))
+        if tenth == 10:
+            whole += 1
+            tenth = 0
+        head = _under_100(whole) if whole < 100 else str(whole)
+        if tenth:
+            return f"{head} point {_ONES[tenth]} million"
+        return f"{head} million"
     if n >= 1000:
-        return f"{n / 1000:.0f} thousand"
-    return str(int(n))
+        thousands = int(round(n / 1000.0))
+        return f"{_under_100(thousands) if thousands < 100 else str(thousands)} thousand"
+    return _under_100(int(n)) if n < 100 else str(int(n))
 
 
 def _voice_hook(hook: str, hook_sub: str) -> str:
-    flat = " ".join(hook.split())
-    flat = flat.replace("ISN'T", "isn't").replace("DOESN'T", "doesn't")
-    # "isn't" is easy to hear as "is in", so the spoken hook uses "is not".
     if "RICHEST" in hook.upper() and "TOP 100" in hook.upper():
-        return "The richest player is not in the top one hundred."
+        return "The richest player is not top one hundred."
     if "RICHEST" in hook.upper() and "TOP 50" in hook.upper():
-        return "The richest player is not in the top fifty."
-    return flat[:90].replace("isn't", "is not").replace("doesn't", "does not")
+        return "The richest player is not top fifty."
+    if "DOESN'T" in hook.upper() or "MOST XP" in hook.upper():
+        return "Level one does not have the most XP."
+    flat = " ".join(hook.split()).replace("ISN'T", "is not").replace("DOESN'T", "does not")
+    return flat[:90]
 
 
 def _voice_levels(players: list[dict]) -> str:
     p = players[0]
-    return f"Level leader is at level {p['wardog_level']}."
+    level = speak_board_number(int(p["wardog_level"]))
+    spoken = speak_name(p["display_name"])
+    if spoken:
+        return f"{spoken} leads the level board at {level}."
+    return f"The level leader is at {level}."
 
 
 def _voice_climbers(players: list[dict]) -> str:
     p = players[0]
-    return f"{speak_name(p['display_name'])} climbed {p['gained']} levels this week."
+    gained = speak_board_number(int(p["gained"]))
+    spoken = speak_name(p["display_name"])
+    if spoken:
+        return f"{spoken} climbed {gained} levels this week."
+    return f"The biggest climber gained {gained} levels."
 
 
 def _voice_twist(twist: dict, level_top: list[dict]) -> str:
     b = twist["xp_leader"]
+    spoken = speak_name(b["display_name"])
+    level = speak_board_number(int(b["wardog_level"]))
     if twist["mode"] == "rank2_more_xp":
-        return f"{speak_name(b['display_name'])} is level two, but has more XP than level one."
+        if spoken:
+            return f"{spoken} is level two, with more XP than level one."
+        return "Level two has more XP than level one."
     if twist["mode"] == "xp_outlier":
-        return (
-            f"Experience rank {b['rank']} is only level {b['wardog_level']}."
-        )
-    return f"{speak_name(b['display_name'])} leads career XP, not the level board."
+        rank = speak_board_number(int(b["rank"]))
+        if spoken:
+            return f"{spoken} is only level {level}."
+        return f"Experience rank {rank} is only level {level}."
+    if spoken:
+        return f"{spoken} leads career XP, not the level board."
+    return "The career XP leader is not the level leader."
 
 
 def _voice_richest(rich: dict, rank: int | None) -> str:
     cash = speak_cash(int(rich["cash"]))
-    if rank and rank > 50:
-        return f"{cash}. Rank {rank}."
-    return f"{cash} cash at level {rich['wardog_level']}."
+    spoken = speak_name(rich["display_name"])
+    if spoken:
+        return f"{spoken} has {cash} cash."
+    return f"The richest player has {cash} cash."
 
 
 def _voice_roles(most: dict, least: dict) -> str:
-    return f"{most['role'].title()} is the top main role. {least['role'].title()} is last."
+    top = ROLE_LABEL.get(most["role"], most["role"]).title()
+    last = ROLE_LABEL.get(least["role"], least["role"]).title()
+    return f"{top} leads the roles. {last} is last."
 
 
 def _voice_steam(n: int) -> str:
-    return f"About {speak_count(n)} players are on Steam right now."
+    return f"{speak_count(n).capitalize()} on Steam right now."
 
 
 def _voice_trend(label: str, now: int, delta: int) -> str:
     direction = "up" if delta >= 0 else "down"
-    return f"{label.title()} are {direction} {speak_count(abs(delta))} from last week, now {speak_count(now)}."
+    return f"{label.title()} are {direction} {speak_count(abs(delta))}, now {speak_count(now)}."
 
 
 def build_script(story: Story) -> str:

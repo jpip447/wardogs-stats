@@ -103,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
     if use_voice:
         lines = [story.hook_voice] + [b.voice for b in story.beats] + [story.end_voice]
         try:
-            print("synthesizing voiceover with shared Piper helper")
+            print("synthesizing voiceover with the shared Kokoro helper")
             spoken = synthesize_lines(lines, tmp_path / "vo")
             cues = apply_voice_timing(story, spoken)
         except Exception as e:
@@ -113,8 +113,8 @@ def main(argv: list[str] | None = None) -> int:
             cues = []
 
     duration = story_duration(story)
-    if duration < 15 or duration > 25:
-        print(f"warning: duration {duration:.1f}s is outside the 15-25s target", file=sys.stderr)
+    if duration < 20 or duration > 35:
+        print(f"warning: duration {duration:.1f}s is outside the 20-35s target", file=sys.stderr)
 
     print(f"window {story.start_time} -> {story.end_time}")
     print(f"dives: {story.normal.name} / {story.elite.name}")

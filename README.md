@@ -171,8 +171,10 @@ and a player-count trend.
 python3 -m pip install -r video/requirements.txt
 # ffmpeg must be on PATH
 python3 video/make_video.py --out video/out
-# Optional: skip the Piper voiceover and burned-in captions
+# Optional: skip the voiceover and burned-in captions
 python3 video/make_video.py --out video/out --no-voice
+# Optional: force the Piper fallback instead of Kokoro
+python3 video/make_video.py --out video/out --piper
 ```
 
 `.github/workflows/weekly-video.yml` runs Mondays at 12:47 UTC (after the daily pull)
@@ -189,11 +191,26 @@ Phone download:
 The same files are also on the Actions run under Artifacts → `wardogs-weekly-video`.
 Release assets are easier to save on a phone.
 
-The cut is about 15–25 seconds, with hard scene changes, a Piper voiceover
-(`en_US-lessac-medium`), ducked background pulse, and burned-in phrase captions.
-Pass `--no-voice` to render without speech. The video uses original generated audio,
-no official game art, and keeps TikTok-safe margins. Credit on screen and in the
-caption: **Data from WARDOGS Tracker**.
+The weekly WARDOGS video leads with top kills summed across tracked community
+servers for the last 7 days. Official matchmaking is not included. The tracker
+has no public server-list API, so the job reads every page of the public server
+list and then calls each server's 7-day kill leaderboard, staying under 120
+requests a minute. If every 7-day board is empty, it falls back to 30 days and
+then the all-time board, and the voiceover says "this month" or "overall".
+Players are merged by Steam ID, or by name when an ID is missing. Each server
+endpoint returns at most 100 players, so the combined board is top kills across
+community servers, not a complete count of every kill.
+
+The cut is about 20–35 seconds, with hard scene changes, a Kokoro voiceover
+(`am_fenrir`), light EQ and compression, a ducked background pulse, and
+burned-in phrase captions. Kokoro-82M and the `kokoro` package are Apache-2.0,
+which allows commercial use. The stock voices are not clones of a named real
+person, and the video uses no game audio. Pass `--piper` to use the Piper
+fallback, or `--no-voice` to render without speech. If the repo secret
+`ELEVENLABS_API_KEY` or `OPENAI_API_KEY` is set, that provider is used
+automatically. The video uses original generated audio, no official game art,
+and keeps TikTok-safe margins. Credit on screen and in the caption:
+**Data from WARDOGS Tracker**.
 
 ## Deep Rock Galactic
 
