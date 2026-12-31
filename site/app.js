@@ -41,6 +41,18 @@
     return Number(n).toLocaleString("en-US");
   }
 
+  function fmtLevel(n) {
+    if (n === null || n === undefined || Number.isNaN(n)) return "—";
+    const value = Number(n);
+    return Number.isInteger(value) ? String(value) : value.toFixed(1);
+  }
+
+  function fmtPct(n) {
+    if (n === null || n === undefined || Number.isNaN(n)) return "—";
+    const value = Number(n);
+    return `${value >= 10 ? value.toFixed(1) : value.toFixed(1)}%`;
+  }
+
   function fmtWhen(iso) {
     if (!iso) return "—";
     const d = new Date(iso);
@@ -284,6 +296,209 @@
     </svg>`;
   }
 
+  function nicePctMax(peak) {
+    if (peak <= 5) return 5;
+    if (peak <= 10) return 10;
+    if (peak <= 20) return 20;
+    if (peak <= 25) return 25;
+    if (peak <= 40) return 40;
+    if (peak <= 50) return 50;
+    return Math.ceil(peak / 10) * 10;
+  }
+
+  function markerLevel(value) {
+    if (value === null || value === undefined || Number.isNaN(Number(value))) return null;
+    return Number(value);
+  }
+
+  function placeCallouts(markers, leftBound, rightBound, rowCount) {
+    const placed = [];
+    const ordered = markers.slice().sort((a, b) => a.x - b.x || a.order - b.order);
+    const rows = rowCount || 5;
+    for (const marker of ordered) {
+      const width = marker.width || Math.max(58, marker.label.length * 6.6);
+      let chosen = null;
+      for (let row = 0; row < rows; row += 1) {
+        let left = marker.x - width / 2;
+        if (left < leftBound) left = leftBound;
+        if (left + width > rightBound) left = rightBound - width;
+        const overlap = placed.some((item) => (
+          item.row === row
+          && left < item.left + item.width + 8
+          && item.left < left + width + 8
+        ));
+        if (!overlap) {
+          chosen = { ...marker, row, left, width };
+          break;
+        }
+      }
+      if (!chosen) {
+        const left = Math.min(Math.max(marker.x - width / 2, leftBound), rightBound - width);
+        chosen = { ...marker, row: rows - 1, left, width };
+      }
+      placed.push(chosen);
+    }
+    return placed;
+  }
+
+  function layoutHistCallouts(svg, markers, leftBound, rightBound) {
+    const nodes = markers.map((marker) => svg.querySelector(`[data-callout="${marker.key}"]`)).filter(Boolean);
+    const measured = markers.map((marker, i) => {
+      const node = nodes[i];
+      const box = node ? node.getBBox() : null;
+      return { ...marker, width: box ? Math.ceil(box.width) + 2 : marker.label.length * 6.6 };
+    });
+    const placed = placeCallouts(measured, leftBound, rightBound, 5);
+    placed.forEach((marker) => {
+      const group = svg.querySelector(`[data-callout-group="${marker.key}"]`);
+      if (!group) return;
+      const text = group.querySelector("text");
+      const stem = group.querySelector("[data-stem]");
+      const yLabel = 16 + marker.row * 18;
+      text.setAttribute("x", (marker.left + marker.width / 2).toFixed(1));
+      text.setAttribute("y", yLabel.toFixed(1));
+      if (stem) {
+        stem.setAttribute("x1", marker.x.toFixed(1));
+        stem.setAttribute("x2", marker.x.toFixed(1));
+        stem.setAttribute("y1", (yLabel + 3).toFixed(1));
+      }
+    });
+    return placed;
+  }
+
+  function hideHistTip(el) {
+    const tip = el.querySelector(".hist-tip");
+    if (tip) tip.hidden = true;
+    el.querySelectorAll(".hist-bar.is-on").forEach((bar) => bar.classList.remove("is-on"));
+  }
+
+  function showHistTip(el, bar, clientX, clientY) {
+    const tip = el.querySelector(".hist-tip");
+    if (!tip || !bar) return;
+    el.querySelectorAll(".hist-bar.is-on").forEach((node) => node.classList.remove("is-on"));
+    bar.classList.add("is-on");
+    const range = bar.dataset.range;
+    const pct = bar.dataset.pct;
+    const count = bar.dataset.count;
+    tip.hidden = false;
+    tip.innerHTML = `<strong>Levels ${escapeHtml(range)}</strong>${escapeHtml(pct)} of players · ${escapeHtml(count)}`;
+    const box = el.getBoundingClientRect();
+    const tipBox = tip.getBoundingClientRect();
+    let left = clientX - box.left + 12;
+    let top = clientY - box.top - tipBox.height - 10;
+    if (left + tipBox.width > box.width - 8) left = box.width - tipBox.width - 8;
+    if (left < 8) left = 8;
+    if (top < 8) top = clientY - box.top + 16;
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  }
+
+  function bindHistChart(el) {
+    if (el.dataset.bound === "1") return;
+    el.dataset.bound = "1";
+    const point = (event) => {
+      const touch = event.changedTouches && event.changedTouches[0];
+      return {
+        x: touch ? touch.clientX : event.clientX,
+        y: touch ? touch.clientY : event.clientY,
+      };
+    };
+    el.addEventListener("pointermove", (event) => {
+      const bar = event.target.closest(".hist-bar");
+      if (!bar) return;
+      showHistTip(el, bar, event.clientX, event.clientY);
+    });
+    el.addEventListener("pointerleave", () => hideHistTip(el));
+    el.addEventListener("click", (event) => {
+      const bar = event.target.closest(".hist-bar");
+      if (!bar) {
+        hideHistTip(el);
+        return;
+      }
+      const pos = point(event);
+      showHistTip(el, bar, pos.x, pos.y);
+    });
+  }
+
+  function renderRoleHistogram(el, bins, stats, role) {
+    bindHistChart(el);
+    if (!bins.length) {
+      el.innerHTML = `<p class="empty">Role sample is not in this snapshot.</p>`;
+      return;
+    }
+    const w = 390;
+    const h = 360;
+    const pad = { l: 42, r: 12, t: 108, b: 44 };
+    const innerW = w - pad.l - pad.r;
+    const innerH = h - pad.t - pad.b;
+    const axisMin = 0;
+    const axisMax = Math.max(...bins.map((bin) => Number(bin.max) || 0), markerLevel(stats.max) || 0, 1);
+    const span = Math.max(axisMax - axisMin + 1, 1);
+    const peakPct = Math.max(...bins.map((bin) => Number(bin.pct) || 0), 1);
+    const yMax = nicePctMax(peakPct);
+    const xAt = (level) => pad.l + ((level - axisMin) / span) * innerW;
+    const yAt = (pct) => pad.t + innerH - (pct / yMax) * innerH;
+    const color = ROLE_COLORS[role] || "#f0b429";
+    const ticks = [];
+    const tickStep = yMax <= 10 ? 2.5 : yMax <= 25 ? 5 : 10;
+    for (let pct = 0; pct <= yMax + 0.001; pct += tickStep) ticks.push(pct);
+    const grid = ticks.map((pct) => {
+      const y = yAt(pct);
+      return `<line x1="${pad.l}" y1="${y.toFixed(1)}" x2="${(w - pad.r).toFixed(1)}" y2="${y.toFixed(1)}" stroke="#2a3542" stroke-width="1"></line>
+        <text x="${pad.l - 6}" y="${(y + 3.5).toFixed(1)}" fill="#93a1b0" font-size="11" text-anchor="end">${pct}%</text>`;
+    }).join("");
+    const xLabels = [];
+    const labelStep = axisMax > 80 ? 20 : 10;
+    for (let level = 0; level <= axisMax; level += labelStep) xLabels.push(level);
+    if (xLabels[xLabels.length - 1] !== axisMax) xLabels.push(axisMax);
+    const xAxis = xLabels.map((level) => {
+      const x = xAt(level + 0.5);
+      return `<text x="${x.toFixed(1)}" y="${h - 16}" fill="#93a1b0" font-size="11" text-anchor="middle">${level}</text>`;
+    }).join("");
+    const bars = bins.map((bin, i) => {
+      const lo = Number(bin.min);
+      const hi = Number(bin.max);
+      const x = xAt(lo);
+      const width = Math.max(1.4, xAt(hi + 1) - x - 1.1);
+      const pct = Number(bin.pct) || 0;
+      const y = yAt(pct);
+      const height = Math.max(pct > 0 ? 1.5 : 0, pad.t + innerH - y);
+      const range = bin.bucket || (lo === hi ? String(lo) : `${lo}-${hi}`);
+      return `<rect class="hist-bar" data-bin="${i}" data-range="${escapeHtml(range)}" data-pct="${escapeHtml(fmtPct(pct))}" data-count="${escapeHtml(fmt(bin.players))} players" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${width.toFixed(1)}" height="${height.toFixed(1)}" rx="1.5" fill="${color}" opacity="0.88"></rect>`;
+    }).join("");
+    const rawMarkers = [
+      { key: "min", order: 0, value: markerLevel(stats.min), label: `Min ${fmtLevel(stats.min)}` },
+      { key: "p25", order: 1, value: markerLevel(stats.p25), label: `P25 Lv ${fmtLevel(stats.p25)}` },
+      { key: "median", order: 2, value: markerLevel(stats.median ?? stats.p50), label: `Median Lv ${fmtLevel(stats.median ?? stats.p50)}` },
+      { key: "p75", order: 3, value: markerLevel(stats.p75), label: `P75 Lv ${fmtLevel(stats.p75)}` },
+      { key: "max", order: 4, value: markerLevel(stats.max), label: `Max ${fmtLevel(stats.max)}` },
+    ].filter((marker) => marker.value != null);
+    const markers = rawMarkers.map((marker) => ({
+      ...marker,
+      x: xAt(marker.value + 0.5),
+    }));
+    const markerSvg = markers.map((marker) => {
+      return `<g class="hist-marker" data-callout-group="${marker.key}">
+        <line x1="${marker.x.toFixed(1)}" y1="${(pad.t - 4).toFixed(1)}" x2="${marker.x.toFixed(1)}" y2="${(pad.t + innerH).toFixed(1)}" stroke="#ffd36a" stroke-width="1.2" stroke-dasharray="3 3"></line>
+        <line data-stem="1" x1="${marker.x.toFixed(1)}" y1="18" x2="${marker.x.toFixed(1)}" y2="${(pad.t - 4).toFixed(1)}" stroke="#ffd36a" stroke-width="1"></line>
+        <text data-callout="${marker.key}" x="${marker.x.toFixed(1)}" y="16" fill="#ffd36a" font-size="12" font-weight="700" text-anchor="middle">${escapeHtml(marker.label)}</text>
+      </g>`;
+    }).join("");
+    el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${escapeHtml(role)} level histogram as a share of players">
+      ${grid}
+      <line x1="${pad.l}" y1="${pad.t}" x2="${pad.l}" y2="${(pad.t + innerH).toFixed(1)}" stroke="#3a4756" stroke-width="1.2"></line>
+      <line x1="${pad.l}" y1="${(pad.t + innerH).toFixed(1)}" x2="${(w - pad.r).toFixed(1)}" y2="${(pad.t + innerH).toFixed(1)}" stroke="#3a4756" stroke-width="1.2"></line>
+      ${bars}
+      ${markerSvg}
+      ${xAxis}
+      <text x="${(pad.l + innerW / 2).toFixed(1)}" y="${h - 3}" fill="#93a1b0" font-size="11" text-anchor="middle">Role level</text>
+      <text x="12" y="${(pad.t + innerH / 2).toFixed(1)}" fill="#93a1b0" font-size="11" text-anchor="middle" transform="rotate(-90 12 ${(pad.t + innerH / 2).toFixed(1)})">% of players</text>
+    </svg>
+    <div class="hist-tip" hidden></div>`;
+    const svg = el.querySelector("svg");
+    if (svg) layoutHistCallouts(svg, markers, 4, w - 4);
+  }
+
   function renderWeeklyRoles() {
     const data = state.roles;
     if (!data) return;
@@ -300,11 +515,11 @@
     ].filter(Boolean);
     $("roles-weekly-note").textContent = bits.join(" · ");
     $("role-stats").innerHTML = [
-      ["Median", stats.median],
-      ["P90", stats.p90],
+      ["P25", stats.p25],
+      ["Median", stats.median ?? stats.p50],
+      ["P75", stats.p75],
       ["Max", stats.max],
-      ["Players", stats.players],
-    ].map(([label, value]) => `<article class="stat"><span>${label}</span><strong>${fmt(value)}</strong></article>`).join("");
+    ].map(([label, value]) => `<article class="stat"><span>${label}</span><strong>${fmtLevel(value)}</strong></article>`).join("");
 
     const top = ((data.topByRole || {})[role]) || [];
     $("role-top").innerHTML = top.length
@@ -319,11 +534,7 @@
       : `<li class="empty">No role leaders in this snapshot.</li>`;
 
     const hist = ((data.histograms || {})[role]) || [];
-    renderBars(
-      $("role-hist"),
-      hist.map((item) => ({ role: item.bucket, players: item.players })),
-      "players"
-    );
+    renderRoleHistogram($("role-hist"), hist, stats, role);
 
     const trend = data.medianTrend || [];
     $("role-trend-note").textContent = trend.length < 2

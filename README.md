@@ -144,8 +144,9 @@ python3 weekly_roles.py
 Outputs:
 
 - `data/roles/history/YYYY-MM-DD.json` — compact per-player snapshot
-- `data/roles/latest-summary.json` — top 10 overall, top 5 per role, histograms,
-  median/p90, week-over-week climbers, season markers
+- `data/roles/latest-summary.json` — top 10 overall, top 5 per role, 5-level
+  histograms with player share, min/p25/median/p75/p90/max per role,
+  week-over-week climbers, season markers
 - `site/data/roles.json` — the same summary the stats site and later video work can read
 
 `seasons.json` lists season start dates taken from Steam news for app 1867240.
