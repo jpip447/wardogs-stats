@@ -1,4 +1,8 @@
 pillow>=10.0
 numpy>=1.24
+soundfile>=0.12
+kokoro>=0.9.4
+# torch 2.9+ breaks the spaCy stack Kokoro uses for English G2P.
+torch>=2.5,<2.9
 piper-tts>=1.2
 onnx>=1.16

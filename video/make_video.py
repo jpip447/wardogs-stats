@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 from audio import mix_voiceover, write_beat  # noqa: E402
 from render import FPS, H, W, frame_at, timeline  # noqa: E402
 from stats import build_script, build_story, story_duration  # noqa: E402
-from voice import VOICE_NAME, synthesize_lines, voice_available  # noqa: E402
+from voice import resolve_engine, synthesize_lines, voice_available  # noqa: E402
 
 HOOK_MIN, HOOK_MAX = 1.5, 2.6
 BEAT_MIN, BEAT_MAX = 2.5, 3.6
@@ -37,7 +37,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--out", default=str(REPO / "video" / "out"))
     p.add_argument("--fps", type=int, default=FPS)
     p.add_argument("--no-audio", action="store_true")
-    p.add_argument("--no-voice", action="store_true", help="disable Piper voiceover and burned-in captions")
+    p.add_argument("--no-voice", action="store_true", help="disable voiceover and burned-in captions")
+    p.add_argument(
+        "--tts",
+        default="auto",
+        choices=("auto", "kokoro", "piper", "elevenlabs", "openai"),
+        help="voice engine. auto uses a paid key if present, otherwise Kokoro",
+    )
+    p.add_argument("--piper", action="store_true", help="force the Piper fallback voice")
     p.add_argument("--preview-frames", default="", help="directory for a few PNG stills")
     p.add_argument("--dry-run", action="store_true", help="print beats and caption, do not render")
     return p.parse_args(argv)
@@ -149,23 +156,40 @@ def main(argv: list[str] | None = None) -> int:
     cues: list[tuple[float, float, str]] = []
     spoken = None
     use_voice = not args.no_voice and not args.no_audio
-    if use_voice and not voice_available():
-        print("warning: Piper is not installed; rendering without voiceover", file=sys.stderr)
-        use_voice = False
+    engine = "piper" if args.piper else resolve_engine(args.tts)
+    if use_voice and not voice_available(engine):
+        if engine != "piper" and voice_available("piper"):
+            print(f"warning: {engine} is not available; falling back to Piper", file=sys.stderr)
+            engine = "piper"
+        else:
+            print(f"warning: {engine} TTS is not available; rendering without voiceover", file=sys.stderr)
+            use_voice = False
 
     tmp = tempfile.TemporaryDirectory()
     tmp_path = Path(tmp.name)
     if use_voice:
         lines = [story.hook_voice] + [b.voice for b in story.beats] + [story.end_voice]
         try:
-            print(f"synthesizing announcer voiceover with Piper ({VOICE_NAME})")
-            spoken = synthesize_lines(lines, tmp_path / "vo")
+            print(f"synthesizing voiceover with {engine}")
+            spoken = synthesize_lines(lines, tmp_path / "vo", engine=engine)
             cues = apply_voice_timing(story, spoken)
         except Exception as e:
-            print(f"warning: voiceover failed ({e}); rendering without it", file=sys.stderr)
-            use_voice = False
-            spoken = None
-            cues = []
+            if engine != "piper" and voice_available("piper"):
+                print(f"warning: {engine} failed ({e}); falling back to Piper", file=sys.stderr)
+                try:
+                    engine = "piper"
+                    spoken = synthesize_lines(lines, tmp_path / "vo", engine=engine)
+                    cues = apply_voice_timing(story, spoken)
+                except Exception as piper_error:
+                    print(f"warning: voiceover failed ({piper_error}); rendering without it", file=sys.stderr)
+                    use_voice = False
+                    spoken = None
+                    cues = []
+            else:
+                print(f"warning: voiceover failed ({e}); rendering without it", file=sys.stderr)
+                use_voice = False
+                spoken = None
+                cues = []
 
     duration = story_duration(story)
     if duration < 15 or duration > 25:
@@ -175,7 +199,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"history: {'%.1f days' % story.history_days if story.previous else 'single snapshot'}")
     print(f"hook: {story.hook.replace(chr(10), ' / ')}")
     print(f"beats ({len(story.beats)}): " + ", ".join(b.kind for b in story.beats))
-    print(f"voice: {'on' if use_voice else 'off'}")
+    print(f"voice: {engine if use_voice else 'off'}")
     print(f"duration: {duration:.1f}s")
     print("--- caption ---")
     print(story.caption)

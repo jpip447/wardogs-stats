@@ -145,8 +145,10 @@ and a player-count trend.
 python3 -m pip install -r video/requirements.txt
 # ffmpeg must be on PATH
 python3 video/make_video.py --out video/out
-# Optional: skip the Piper voiceover and burned-in captions
+# Optional: skip the voiceover and burned-in captions
 python3 video/make_video.py --out video/out --no-voice
+# Optional: force the Piper fallback instead of Kokoro
+python3 video/make_video.py --out video/out --piper
 ```
 
 `.github/workflows/weekly-video.yml` runs Mondays at 12:47 UTC (after the daily pull)
@@ -163,13 +165,16 @@ Phone download:
 The same files are also on the Actions run under Artifacts → `wardogs-weekly-video`.
 Release assets are easier to save on a phone.
 
-The cut is about 15–25 seconds, with hard scene changes, a deep male Piper
-announcer (`en_US-joe-medium`) processed with a slight pitch-down, low-end EQ,
-compression, and a short arena echo, a ducked background pulse, and burned-in
-phrase captions. The voice is a stock model, not a clone of any real person, and
-the video uses no game audio. Pass `--no-voice` to render without speech. The
-video uses original generated audio, no official game art, and keeps TikTok-safe
-margins. Credit on screen and in the caption: **Data from WARDOGS Tracker**.
+The cut is about 15–25 seconds, with hard scene changes, a Kokoro voiceover
+(`am_michael`), light EQ and compression, a ducked background pulse, and
+burned-in phrase captions. Kokoro-82M and the `kokoro` package are Apache-2.0,
+which allows commercial use. The stock voices are not clones of a named real
+person, and the video uses no game audio. Pass `--piper` to use the Piper
+fallback, or `--no-voice` to render without speech. If the repo secret
+`ELEVENLABS_API_KEY` or `OPENAI_API_KEY` is set, that provider is used
+automatically. The video uses original generated audio, no official game art,
+and keeps TikTok-safe margins. Credit on screen and in the caption:
+**Data from WARDOGS Tracker**.
 
 ## Deep Rock Galactic
 
