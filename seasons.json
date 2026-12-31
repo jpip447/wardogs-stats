@@ -1,0 +1,24 @@
+{
+  "todo": "Add the next season start date here when Steam news announces it. Dates below come from official WARDOGS Steam news for app 1867240.",
+  "currentSeasonId": "season-03",
+  "seasons": [
+    {
+      "id": "season-01",
+      "name": "Season 01",
+      "start": "2026-09-10",
+      "source": "Steam news: WARDOGS LAUNCH TRAILER (2026-09-10) and Pre-Load Live & Season 1 Changelog (2026-09-09)"
+    },
+    {
+      "id": "season-02",
+      "name": "Season 02",
+      "start": "2026-10-15",
+      "source": "Steam news: WARDOGS | SEASON 02 IS NOW LIVE (2026-10-15)"
+    },
+    {
+      "id": "season-03",
+      "name": "Season 03",
+      "start": "2026-11-12",
+      "source": "Steam news: WARDOGS | SEASON 03 IS NOW LIVE (2026-11-12)"
+    }
+  ]
+}

@@ -113,6 +113,39 @@
       </div>
     </section>
 
+    <section class="panel" id="roles-weekly">
+      <div class="panel-head">
+        <div>
+          <p class="eyebrow">Weekly role snapshot</p>
+          <h2>Roles</h2>
+        </div>
+        <div class="tabs" id="role-tabs" role="tablist" aria-label="Role">
+          <button type="button" class="tab is-on" data-role="assault">Assault</button>
+          <button type="button" class="tab" data-role="medic">Medic</button>
+          <button type="button" class="tab" data-role="recon">Recon</button>
+          <button type="button" class="tab" data-role="support">Support</button>
+          <button type="button" class="tab" data-role="driver">Driver</button>
+          <button type="button" class="tab" data-role="pilot">Pilot</button>
+        </div>
+      </div>
+      <p class="note" id="roles-weekly-note">Loading the weekly role snapshot…</p>
+      <div class="role-stats" id="role-stats"></div>
+      <div class="split role-split">
+        <div>
+          <h3>Top players</h3>
+          <ol class="climber-list" id="role-top"></ol>
+        </div>
+        <div>
+          <h3>Level histogram</h3>
+          <div id="role-hist" class="bars"></div>
+        </div>
+      </div>
+      <h3>Median role level over weeks</h3>
+      <p class="note" id="role-trend-note">Season markers appear when a season start falls inside the chart window.</p>
+      <div class="chart" id="role-trend-chart"></div>
+      <p class="note" id="role-wow-note"></p>
+    </section>
+
     <section class="split">
       <article class="panel" id="roles">
         <p class="eyebrow">Top 100 by level</p>

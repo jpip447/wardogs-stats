@@ -130,6 +130,31 @@ For the scheduled run to succeed, the repository needs:
 
 No API keys or other secrets are required.
 
+## Weekly role snapshot
+
+`weekly_roles.py` enumerates every synced player on the WARDOGS Tracker level
+leaderboard, then fetches `/players/{steamId}` for overall level and the six
+role levels. Requests are spaced to about 100 per minute. A full run is usually
+around 30 minutes.
+
+```bash
+python3 weekly_roles.py
+```
+
+Outputs:
+
+- `data/roles/history/YYYY-MM-DD.json` — compact per-player snapshot
+- `data/roles/latest-summary.json` — top 10 overall, top 5 per role, histograms,
+  median/p90, week-over-week climbers, season markers
+- `site/data/roles.json` — the same summary the stats site and later video work can read
+
+`seasons.json` lists season start dates taken from Steam news for app 1867240.
+The weekly job also flags a possible new season when official Steam news mentions
+a season or update after the latest configured start.
+
+`.github/workflows/weekly-roles.yml` runs Sundays at 16:17 UTC, before the Monday
+12:47 UTC weekly video, and on manual dispatch.
+
 ## Weekly stats video
 
 `video/make_video.py` renders a 9:16 (1080x1920) stats video from `data/wardogs.db`,
