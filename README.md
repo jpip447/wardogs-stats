@@ -173,3 +173,40 @@ caption: **Data from WARDOGS Tracker**.
 
 `samples/` holds real responses captured on Dec 30, 2026, plus `samples/NOTES.md`
 describing the response shapes and where reality differs from the docs.
+
+## Deadlock
+
+Deadlock is a second game in this repo. Its code lives in `games/deadlock/` and
+does not change the WARDOGS pull, site, or weekly video workflows.
+
+This is unofficial fan content. It is not affiliated with Valve.
+**Data from [deadlock-api.com](https://deadlock-api.com).**
+
+Sources:
+
+- Community Deadlock API: `https://api.deadlock-api.com` (free, no key for normal use).
+  Hero stats, rank-badge buckets, item stats, build stats, and asset names.
+- Steam news: `ISteamNews/GetNewsForApp` for app `1422450`, deduped by `gid`.
+- Steam `GetNumberOfCurrentPlayers` returns 404 for Deadlock. The pull stores
+  match volume from the Deadlock API and, when it works, an unofficial concurrent
+  count from OpenSteamDB's public JSON.
+
+```bash
+python3 games/deadlock/pull.py
+python3 games/deadlock/run_queries.py
+python3 games/deadlock/summary.py --out dist/deadlock-weekly-summary.md
+python3 games/deadlock/make_video.py --out dist --preview-frames dist/frames
+```
+
+The daily snapshot key is the UTC date. A same-day re-run replaces that snapshot.
+Patch posts stay in `patch_posts` and are updated by `gid`.
+
+`.github/workflows/deadlock-daily.yml` runs at 11:41 UTC and on manual dispatch,
+then commits `data/deadlock.db`.
+
+`.github/workflows/deadlock-weekly.yml` runs Mondays at 13:17 UTC and on manual
+dispatch. It renders a 9:16 meta report, writes the strategy summary, and
+publishes a GitHub Release tagged `deadlock-weekly-YYYY-MM-DD`.
+
+The weekly video reuses the shared helpers in `video/voice.py`, `video/audio.py`,
+and `video/render.py`. See `games/deadlock/NOTES.md` for API details.
