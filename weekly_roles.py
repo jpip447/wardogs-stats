@@ -36,7 +36,7 @@ SUMMARY_PATH = ROOT / "data" / "roles" / "latest-summary.json"
 SITE_PATH = ROOT / "site" / "data" / "roles.json"
 PARTIAL_PATH = ROOT / "data" / "roles" / "partial.jsonl"
 SEASONS_PATH = ROOT / "seasons.json"
-DEFAULT_BUCKETS = [(0, 9), (10, 24), (25, 49), (50, 99), (100, None)]
+BIN_WIDTH = 5
 
 log = logging.getLogger("wardogs.roles")
 
@@ -175,32 +175,35 @@ def percentile(values: list[int], p: float) -> float | None:
     return ordered[lo] * (1 - frac) + ordered[hi] * frac
 
 
-def choose_buckets(levels: list[int]) -> list[tuple[int, int | None]]:
+def bucket_label(lo: int, hi: int) -> str:
+    return str(lo) if lo == hi else f"{lo}-{hi}"
+
+
+def histogram(levels: list[int], width: int = BIN_WIDTH) -> list[dict]:
+    """Five-level bins from 0 through the observed max, including empty bins."""
     if not levels:
-        return DEFAULT_BUCKETS
+        return []
     peak = max(levels)
-    if peak >= 100:
-        return DEFAULT_BUCKETS
-    if peak >= 50:
-        return [(0, 9), (10, 24), (25, 39), (40, 49), (50, None)]
-    return [(0, 9), (10, 19), (20, 29), (30, 39), (40, None)]
+    total = len(levels)
+    bins = []
+    lo = 0
+    while lo <= peak:
+        hi = min(lo + width - 1, peak)
+        count = sum(1 for level in levels if lo <= level <= hi)
+        bins.append({
+            "bucket": bucket_label(lo, hi),
+            "min": lo,
+            "max": hi,
+            "players": count,
+            "pct": round(100.0 * count / total, 2),
+        })
+        lo = hi + 1
+    return bins
 
 
-def bucket_label(lo: int, hi: int | None) -> str:
-    return f"{lo}+" if hi is None else f"{lo}-{hi}"
-
-
-def histogram(levels: list[int], buckets: list[tuple[int, int | None]]) -> list[dict]:
-    counts = [0] * len(buckets)
-    for level in levels:
-        for i, (lo, hi) in enumerate(buckets):
-            if level >= lo and (hi is None or level <= hi):
-                counts[i] += 1
-                break
-    return [
-        {"bucket": bucket_label(lo, hi), "min": lo, "max": hi, "players": counts[i]}
-        for i, (lo, hi) in enumerate(buckets)
-    ]
+def rounded_percentile(levels: list[int], p: float) -> float | None:
+    value = percentile(levels, p)
+    return None if value is None else round(value, 1)
 
 
 def role_index(role: str) -> int:
@@ -384,16 +387,16 @@ def build_summary(snapshot: dict, history: list[dict], seasons: dict, news_flag:
         idx = role_index(role)
         levels = [int(p[idx]) for p in players if p[idx] is not None]
         all_role_levels.extend(levels)
-        buckets = choose_buckets(levels)
-        histograms[role] = histogram(levels, buckets)
-        med = percentile(levels, 0.5)
-        p90 = percentile(levels, 0.9)
+        histograms[role] = histogram(levels)
         role_stats[role] = {
             "players": len(levels),
-            "median": None if med is None else round(med, 1),
-            "p90": None if p90 is None else round(p90, 1),
-            "max": max(levels) if levels else None,
             "min": min(levels) if levels else None,
+            "p25": rounded_percentile(levels, 0.25),
+            "median": rounded_percentile(levels, 0.5),
+            "p50": rounded_percentile(levels, 0.5),
+            "p75": rounded_percentile(levels, 0.75),
+            "p90": rounded_percentile(levels, 0.9),
+            "max": max(levels) if levels else None,
         }
         top_by_role[role] = top_players(players, idx, 5)
 
@@ -501,6 +504,7 @@ def run(args: argparse.Namespace) -> int:
     summary = build_summary(snapshot, history, seasons, news_flag)
     snapshot["summary"] = {
         "roles": summary["roles"],
+        "histograms": summary["histograms"],
         "highestMedianRole": summary["highestMedianRole"],
         "highestMedianRoles": summary["highestMedianRoles"],
         "topOverall": summary["topOverall"],
