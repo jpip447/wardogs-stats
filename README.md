@@ -90,10 +90,36 @@ level, rank and XP climbers between the earliest and latest snapshots, new leade
 players, role-level distribution and main roles, the Wardog level distribution, and the
 top 10 of each leaderboard.
 
+## Public stats site
+
+`site/` is a static, mobile-first page for the newsletter and TikTok audience.
+The working name is **WARDOGS Stats Weekly** (`site/config.js`). Rename it there
+and in `site/index.html` if you want a different title.
+
+The page reads compact JSON, not the SQLite file:
+
+```bash
+python3 export_site.py          # writes site/data/site.json from data/wardogs.db
+python3 -m http.server 8000 --directory site
+```
+
+On localhost the page loads `site/data/site.json`. On the published host it first
+tries `https://raw.githubusercontent.com/jpip447/wardogs-stats/main/site/data/site.json`
+so daily workflow commits show up without a redeploy, then falls back to the
+bundled JSON.
+
+The site frames leaderboards as **tracked players** (people who synced on
+WARDOGS Tracker). Footer credit: Data from [WARDOGS Tracker](https://wardogstracker.gg).
+Unofficial fan project, not affiliated with Bulkhead or Team17.
+
+Newsletter signup is a labeled coming-soon placeholder. Set `newsletterUrl` in
+`site/config.js` when a real signup page exists.
+
 ## Daily schedule (GitHub Actions)
 
 `.github/workflows/daily.yml` runs `pull.py` every day at 11:17 UTC (6:17 AM ET) and
-on manual dispatch, then commits `data/wardogs.db` back to the repository. The workflow
+on manual dispatch, then `export_site.py`, then commits `data/wardogs.db` and
+`site/data/site.json` back to the repository. The workflow
 sets `permissions: contents: write` so the job token can push that commit.
 
 For the scheduled run to succeed, the repository needs:
