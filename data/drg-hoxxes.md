@@ -3,11 +3,11 @@
 Unofficial fan summary for a future Sunday newsletter.
 Not affiliated with Ghost Ship Games.
 
-Snapshot: 2026-12-31 (2026-12-31T19:51:38Z)
+Snapshot: 2027-01-01 (2027-01-01T12:18:43Z)
 
 ## Player trend
 
-Steam concurrent players are 7,843 on the latest snapshot. A week-over-week trend will appear after more daily pulls.
+Steam concurrent players are 10,197 on the latest snapshot. A week-over-week trend will appear after more daily pulls.
 
 ## Rarest achievements
 
